@@ -301,7 +301,7 @@ func CreateTestContext(t *testing.T, timeout time.Duration) (context.Context, co
 }
 
 // MarshalJSON is a helper to marshal JSON for tests.
-func MarshalJSON(t *testing.T, v interface{}) string {
+func MarshalJSON(t *testing.T, v any) string {
 	t.Helper()
 
 	data, err := json.Marshal(v)
@@ -312,7 +312,7 @@ func MarshalJSON(t *testing.T, v interface{}) string {
 }
 
 // UnmarshalJSON is a helper to unmarshal JSON for tests.
-func UnmarshalJSON(t *testing.T, data string, v interface{}) {
+func UnmarshalJSON(t *testing.T, data string, v any) {
 	t.Helper()
 
 	if err := json.Unmarshal([]byte(data), v); err != nil {

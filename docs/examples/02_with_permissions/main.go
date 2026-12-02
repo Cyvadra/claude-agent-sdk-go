@@ -19,7 +19,7 @@ import (
 
 func checkPermission(ctx context.Context,
 	toolName string,
-	input map[string]interface{},
+	input map[string]any,
 	permCtx types.ToolPermissionContext) (types.PermissionResult, error) {
 	/*
 		Permission callback that controls tool access.

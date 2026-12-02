@@ -80,136 +80,10 @@ func ParseContentBlocks(blocks []json.RawMessage) ([]types.ContentBlock, error) 
 	return result, nil
 }
 
-// parseUserMessage parses a user message from JSON bytes.
-// nolint:unused
-func parseUserMessage(data []byte) (*types.UserMessage, error) {
-	var msg types.UserMessage
-	if err := json.Unmarshal(data, &msg); err != nil {
-		return nil, types.NewJSONDecodeErrorWithCause(
-			"failed to unmarshal user message",
-			truncateString(string(data), 200),
-			err,
-		)
-	}
-	return &msg, nil
-}
-
-// parseAssistantMessage parses an assistant message from JSON bytes.
-// nolint:unused
-func parseAssistantMessage(data []byte) (*types.AssistantMessage, error) {
-	var msg types.AssistantMessage
-	if err := json.Unmarshal(data, &msg); err != nil {
-		return nil, types.NewJSONDecodeErrorWithCause(
-			"failed to unmarshal assistant message",
-			truncateString(string(data), 200),
-			err,
-		)
-	}
-	return &msg, nil
-}
-
-// parseSystemMessage parses a system message from JSON bytes.
-// nolint:unused
-func parseSystemMessage(data []byte) (*types.SystemMessage, error) {
-	var msg types.SystemMessage
-	if err := json.Unmarshal(data, &msg); err != nil {
-		return nil, types.NewJSONDecodeErrorWithCause(
-			"failed to unmarshal system message",
-			truncateString(string(data), 200),
-			err,
-		)
-	}
-	return &msg, nil
-}
-
-// parseResultMessage parses a result message from JSON bytes.
-// nolint:unused
-func parseResultMessage(data []byte) (*types.ResultMessage, error) {
-	var msg types.ResultMessage
-	if err := json.Unmarshal(data, &msg); err != nil {
-		return nil, types.NewJSONDecodeErrorWithCause(
-			"failed to unmarshal result message",
-			truncateString(string(data), 200),
-			err,
-		)
-	}
-	return &msg, nil
-}
-
-// parseStreamEvent parses a stream event from JSON bytes.
-// nolint:unused
-func parseStreamEvent(data []byte) (*types.StreamEvent, error) {
-	var msg types.StreamEvent
-	if err := json.Unmarshal(data, &msg); err != nil {
-		return nil, types.NewJSONDecodeErrorWithCause(
-			"failed to unmarshal stream event",
-			truncateString(string(data), 200),
-			err,
-		)
-	}
-	return &msg, nil
-}
-
-// parseTextBlock parses a text block from JSON bytes.
-// nolint:unused
-func parseTextBlock(data []byte) (*types.TextBlock, error) {
-	var block types.TextBlock
-	if err := json.Unmarshal(data, &block); err != nil {
-		return nil, types.NewJSONDecodeErrorWithCause(
-			"failed to unmarshal text block",
-			truncateString(string(data), 200),
-			err,
-		)
-	}
-	return &block, nil
-}
-
-// parseToolUseBlock parses a tool use block from JSON bytes.
-// nolint:unused
-func parseToolUseBlock(data []byte) (*types.ToolUseBlock, error) {
-	var block types.ToolUseBlock
-	if err := json.Unmarshal(data, &block); err != nil {
-		return nil, types.NewJSONDecodeErrorWithCause(
-			"failed to unmarshal tool_use block",
-			truncateString(string(data), 200),
-			err,
-		)
-	}
-	return &block, nil
-}
-
-// parseToolResultBlock parses a tool result block from JSON bytes.
-// nolint:unused
-func parseToolResultBlock(data []byte) (*types.ToolResultBlock, error) {
-	var block types.ToolResultBlock
-	if err := json.Unmarshal(data, &block); err != nil {
-		return nil, types.NewJSONDecodeErrorWithCause(
-			"failed to unmarshal tool_result block",
-			truncateString(string(data), 200),
-			err,
-		)
-	}
-	return &block, nil
-}
-
-// parseThinkingBlock parses a thinking block from JSON bytes.
-// nolint:unused
-func parseThinkingBlock(data []byte) (*types.ThinkingBlock, error) {
-	var block types.ThinkingBlock
-	if err := json.Unmarshal(data, &block); err != nil {
-		return nil, types.NewJSONDecodeErrorWithCause(
-			"failed to unmarshal thinking block",
-			truncateString(string(data), 200),
-			err,
-		)
-	}
-	return &block, nil
-}
-
 // extractType extracts the "type" field value from raw JSON.
 // Returns empty string if type field is missing or invalid.
 func extractType(data []byte) (string, error) {
-	var m map[string]interface{}
+	var m map[string]any
 	if err := json.Unmarshal(data, &m); err != nil {
 		return "", fmt.Errorf("failed to unmarshal JSON for type extraction: %w", err)
 	}
@@ -225,13 +99,4 @@ func extractType(data []byte) (string, error) {
 	}
 
 	return typeStr, nil
-}
-
-// truncateString truncates a string to maxLen characters for logging.
-// Adds "..." suffix if truncated.
-func truncateString(s string, maxLen int) string {
-	if len(s) <= maxLen {
-		return s
-	}
-	return s[:maxLen] + "..."
 }

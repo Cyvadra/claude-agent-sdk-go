@@ -57,21 +57,21 @@ type PermissionUpdate struct {
 type PermissionResult interface {
 	// ControlResponse renders the decision as the can_use_tool control
 	// response body. input is the tool input the CLI asked about.
-	ControlResponse(input map[string]interface{}) map[string]interface{}
+	ControlResponse(input map[string]any) map[string]any
 	isPermissionResult()
 }
 
 // PermissionResultAllow represents an allow permission result.
 type PermissionResultAllow struct {
-	Behavior           string                  `json:"behavior"` // "allow"; optional, implied by the type
-	UpdatedInput       *map[string]interface{} `json:"updated_input,omitempty"`
-	UpdatedPermissions []PermissionUpdate      `json:"updated_permissions,omitempty"`
+	Behavior           string             `json:"behavior"` // "allow"; optional, implied by the type
+	UpdatedInput       *map[string]any    `json:"updated_input,omitempty"`
+	UpdatedPermissions []PermissionUpdate `json:"updated_permissions,omitempty"`
 }
 
 // ControlResponse implements PermissionResult. Without UpdatedInput the
 // original input is echoed back, as the CLI requires.
-func (r PermissionResultAllow) ControlResponse(input map[string]interface{}) map[string]interface{} {
-	resp := map[string]interface{}{"behavior": "allow", "updatedInput": input}
+func (r PermissionResultAllow) ControlResponse(input map[string]any) map[string]any {
+	resp := map[string]any{"behavior": "allow", "updatedInput": input}
 	if r.UpdatedInput != nil {
 		resp["updatedInput"] = *r.UpdatedInput
 	}
@@ -91,8 +91,8 @@ type PermissionResultDeny struct {
 }
 
 // ControlResponse implements PermissionResult.
-func (r PermissionResultDeny) ControlResponse(map[string]interface{}) map[string]interface{} {
-	resp := map[string]interface{}{"behavior": "deny"}
+func (r PermissionResultDeny) ControlResponse(map[string]any) map[string]any {
+	resp := map[string]any{"behavior": "deny"}
 	if r.Message != "" {
 		resp["message"] = r.Message
 	}
@@ -147,10 +147,10 @@ type BaseHookInput struct {
 // PreToolUseHookInput represents input for PreToolUse hook events.
 type PreToolUseHookInput struct {
 	BaseHookInput
-	HookEventName string                 `json:"hook_event_name"` // "PreToolUse"
-	ToolName      string                 `json:"tool_name"`
-	ToolInput     map[string]interface{} `json:"tool_input"`
-	ToolUseID     *string                `json:"tool_use_id,omitempty"`
+	HookEventName string         `json:"hook_event_name"` // "PreToolUse"
+	ToolName      string         `json:"tool_name"`
+	ToolInput     map[string]any `json:"tool_input"`
+	ToolUseID     *string        `json:"tool_use_id,omitempty"`
 	// Subagent context fields (present when hook fires from inside a sub-agent)
 	AgentID   *string `json:"agent_id,omitempty"`
 	AgentType *string `json:"agent_type,omitempty"`
@@ -159,11 +159,11 @@ type PreToolUseHookInput struct {
 // PostToolUseHookInput represents input for PostToolUse hook events.
 type PostToolUseHookInput struct {
 	BaseHookInput
-	HookEventName string                 `json:"hook_event_name"` // "PostToolUse"
-	ToolName      string                 `json:"tool_name"`
-	ToolInput     map[string]interface{} `json:"tool_input"`
-	ToolResponse  interface{}            `json:"tool_response"`
-	ToolUseID     *string                `json:"tool_use_id,omitempty"`
+	HookEventName string         `json:"hook_event_name"` // "PostToolUse"
+	ToolName      string         `json:"tool_name"`
+	ToolInput     map[string]any `json:"tool_input"`
+	ToolResponse  any            `json:"tool_response"`
+	ToolUseID     *string        `json:"tool_use_id,omitempty"`
 	// Subagent context fields (present when hook fires from inside a sub-agent)
 	AgentID   *string `json:"agent_id,omitempty"`
 	AgentType *string `json:"agent_type,omitempty"`
@@ -204,12 +204,12 @@ type PreCompactHookInput struct {
 // PostToolUseFailureHookInput represents input for PostToolUseFailure hook events.
 type PostToolUseFailureHookInput struct {
 	BaseHookInput
-	HookEventName string                 `json:"hook_event_name"` // "PostToolUseFailure"
-	ToolName      string                 `json:"tool_name"`
-	ToolInput     map[string]interface{} `json:"tool_input"`
-	ToolUseID     *string                `json:"tool_use_id,omitempty"`
-	Error         string                 `json:"error"`
-	IsInterrupt   *bool                  `json:"is_interrupt,omitempty"`
+	HookEventName string         `json:"hook_event_name"` // "PostToolUseFailure"
+	ToolName      string         `json:"tool_name"`
+	ToolInput     map[string]any `json:"tool_input"`
+	ToolUseID     *string        `json:"tool_use_id,omitempty"`
+	Error         string         `json:"error"`
+	IsInterrupt   *bool          `json:"is_interrupt,omitempty"`
 	// Subagent context fields (present when hook fires from inside a sub-agent)
 	AgentID   *string `json:"agent_id,omitempty"`
 	AgentType *string `json:"agent_type,omitempty"`
@@ -235,10 +235,10 @@ type SubagentStartHookInput struct {
 // PermissionRequestHookInput represents input for PermissionRequest hook events.
 type PermissionRequestHookInput struct {
 	BaseHookInput
-	HookEventName         string                 `json:"hook_event_name"` // "PermissionRequest"
-	ToolName              string                 `json:"tool_name"`
-	ToolInput             map[string]interface{} `json:"tool_input"`
-	PermissionSuggestions []PermissionUpdate     `json:"permission_suggestions,omitempty"`
+	HookEventName         string             `json:"hook_event_name"` // "PermissionRequest"
+	ToolName              string             `json:"tool_name"`
+	ToolInput             map[string]any     `json:"tool_input"`
+	PermissionSuggestions []PermissionUpdate `json:"permission_suggestions,omitempty"`
 	// Subagent context fields (present when hook fires from inside a sub-agent)
 	AgentID   *string `json:"agent_id,omitempty"`
 	AgentType *string `json:"agent_type,omitempty"`
@@ -251,10 +251,10 @@ type HookSpecificOutput interface {
 
 // PreToolUseHookSpecificOutput represents hook-specific output for PreToolUse events.
 type PreToolUseHookSpecificOutput struct {
-	HookEventName            string                  `json:"hookEventName"`                // "PreToolUse"
-	PermissionDecision       *string                 `json:"permissionDecision,omitempty"` // "allow", "deny", "ask"
-	PermissionDecisionReason *string                 `json:"permissionDecisionReason,omitempty"`
-	UpdatedInput             *map[string]interface{} `json:"updatedInput,omitempty"`
+	HookEventName            string          `json:"hookEventName"`                // "PreToolUse"
+	PermissionDecision       *string         `json:"permissionDecision,omitempty"` // "allow", "deny", "ask"
+	PermissionDecisionReason *string         `json:"permissionDecisionReason,omitempty"`
+	UpdatedInput             *map[string]any `json:"updatedInput,omitempty"`
 }
 
 // GetHookEventName returns the hook event name.
@@ -372,17 +372,17 @@ type SDKControlInterruptRequest struct {
 
 // SDKControlPermissionRequest represents a permission request for tool use.
 type SDKControlPermissionRequest struct {
-	Subtype               string                 `json:"subtype"` // "can_use_tool"
-	ToolName              string                 `json:"tool_name"`
-	Input                 map[string]interface{} `json:"input"`
-	PermissionSuggestions []PermissionUpdate     `json:"permission_suggestions,omitempty"`
-	BlockedPath           *string                `json:"blocked_path,omitempty"`
+	Subtype               string             `json:"subtype"` // "can_use_tool"
+	ToolName              string             `json:"tool_name"`
+	Input                 map[string]any     `json:"input"`
+	PermissionSuggestions []PermissionUpdate `json:"permission_suggestions,omitempty"`
+	BlockedPath           *string            `json:"blocked_path,omitempty"`
 }
 
 // SDKControlInitializeRequest represents an initialization request.
 type SDKControlInitializeRequest struct {
-	Subtype string                 `json:"subtype"` // "initialize"
-	Hooks   map[string]interface{} `json:"hooks,omitempty"`
+	Subtype string         `json:"subtype"` // "initialize"
+	Hooks   map[string]any `json:"hooks,omitempty"`
 }
 
 // SDKControlSetPermissionModeRequest represents a request to set permission mode.
@@ -393,17 +393,17 @@ type SDKControlSetPermissionModeRequest struct {
 
 // SDKHookCallbackRequest represents a hook callback request.
 type SDKHookCallbackRequest struct {
-	Subtype    string      `json:"subtype"` // "hook_callback"
-	CallbackID string      `json:"callback_id"`
-	Input      interface{} `json:"input"`
-	ToolUseID  *string     `json:"tool_use_id,omitempty"`
+	Subtype    string  `json:"subtype"` // "hook_callback"
+	CallbackID string  `json:"callback_id"`
+	Input      any     `json:"input"`
+	ToolUseID  *string `json:"tool_use_id,omitempty"`
 }
 
 // SDKControlMcpMessageRequest represents an MCP message request.
 type SDKControlMcpMessageRequest struct {
-	Subtype    string      `json:"subtype"` // "mcp_message"
-	ServerName string      `json:"server_name"`
-	Message    interface{} `json:"message"`
+	Subtype    string `json:"subtype"` // "mcp_message"
+	ServerName string `json:"server_name"`
+	Message    any    `json:"message"`
 }
 
 // SDKControlRequest represents a control request from the CLI.
@@ -415,9 +415,9 @@ type SDKControlRequest struct {
 
 // ControlResponse represents a successful control response.
 type ControlResponse struct {
-	Subtype   string                 `json:"subtype"` // "success"
-	RequestID string                 `json:"request_id"`
-	Response  map[string]interface{} `json:"response,omitempty"`
+	Subtype   string         `json:"subtype"` // "success"
+	RequestID string         `json:"request_id"`
+	Response  map[string]any `json:"response,omitempty"`
 }
 
 // ControlErrorResponse represents an error control response.
@@ -440,7 +440,7 @@ type MCPServer interface {
 	// HandleMessage handles an incoming JSON-RPC message and returns the
 	// response. ctx is cancelled when the session ends. For notifications
 	// (messages without an id) the response is ignored.
-	HandleMessage(ctx context.Context, message map[string]interface{}) (map[string]interface{}, error)
+	HandleMessage(ctx context.Context, message map[string]any) (map[string]any, error)
 
 	// Name returns the server name.
 	Name() string
@@ -483,40 +483,40 @@ type ContextUsageResponse struct {
 	IsAutoCompactEnabled bool `json:"isAutoCompactEnabled"`
 
 	// MemoryFiles are CLAUDE.md and memory files loaded, with path, type, and token counts
-	MemoryFiles []map[string]interface{} `json:"memoryFiles,omitempty"`
+	MemoryFiles []map[string]any `json:"memoryFiles,omitempty"`
 
 	// MCPTools are MCP tools with name, serverName, tokens, and isLoaded status
-	MCPTools []map[string]interface{} `json:"mcpTools,omitempty"`
+	MCPTools []map[string]any `json:"mcpTools,omitempty"`
 
 	// Agents are agent definitions with agentType, source, and token counts
-	Agents []map[string]interface{} `json:"agents,omitempty"`
+	Agents []map[string]any `json:"agents,omitempty"`
 
 	// GridRows is visual grid representation used by the CLI context display
-	GridRows [][]map[string]interface{} `json:"gridRows,omitempty"`
+	GridRows [][]map[string]any `json:"gridRows,omitempty"`
 
 	// AutoCompactThreshold is the token threshold at which autocompact triggers
 	AutoCompactThreshold *int `json:"autoCompactThreshold,omitempty"`
 
 	// DeferredBuiltinTools are built-in tools deferred from the initial tool list
-	DeferredBuiltinTools []map[string]interface{} `json:"deferredBuiltinTools,omitempty"`
+	DeferredBuiltinTools []map[string]any `json:"deferredBuiltinTools,omitempty"`
 
 	// SystemTools are system (built-in) tools with name and token counts
-	SystemTools []map[string]interface{} `json:"systemTools,omitempty"`
+	SystemTools []map[string]any `json:"systemTools,omitempty"`
 
 	// SystemPromptSections are system prompt sections with name and token counts
-	SystemPromptSections []map[string]interface{} `json:"systemPromptSections,omitempty"`
+	SystemPromptSections []map[string]any `json:"systemPromptSections,omitempty"`
 
 	// SlashCommands is slash command usage summary
-	SlashCommands map[string]interface{} `json:"slashCommands,omitempty"`
+	SlashCommands map[string]any `json:"slashCommands,omitempty"`
 
 	// Skills is skill usage summary with frontmatter breakdown
-	Skills map[string]interface{} `json:"skills,omitempty"`
+	Skills map[string]any `json:"skills,omitempty"`
 
 	// MessageBreakdown is detailed breakdown of message tokens by type (tool calls, results, etc.)
-	MessageBreakdown map[string]interface{} `json:"messageBreakdown,omitempty"`
+	MessageBreakdown map[string]any `json:"messageBreakdown,omitempty"`
 
 	// APIUsage is cumulative API usage for the session
-	APIUsage map[string]interface{} `json:"apiUsage,omitempty"`
+	APIUsage map[string]any `json:"apiUsage,omitempty"`
 }
 
 // SlashCommand describes a command the CLI offers, as reported at
@@ -534,5 +534,5 @@ type ServerInfo struct {
 	OutputStyle           string         `json:"output_style,omitempty"`
 	AvailableOutputStyles []string       `json:"available_output_styles,omitempty"`
 	// Raw is the complete initialize response.
-	Raw map[string]interface{} `json:"-"`
+	Raw map[string]any `json:"-"`
 }

@@ -53,10 +53,10 @@ func (t *ThinkingBlock) isContentBlock() {}
 
 // ToolUseBlock represents a tool use request from Claude.
 type ToolUseBlock struct {
-	Type  string                 `json:"type"`
-	ID    string                 `json:"id"`
-	Name  string                 `json:"name"`
-	Input map[string]interface{} `json:"input"`
+	Type  string         `json:"type"`
+	ID    string         `json:"id"`
+	Name  string         `json:"name"`
+	Input map[string]any `json:"input"`
 }
 
 // GetType returns the type of the content block.
@@ -68,10 +68,10 @@ func (t *ToolUseBlock) isContentBlock() {}
 
 // ToolResultBlock represents the result of a tool execution.
 type ToolResultBlock struct {
-	Type      string      `json:"type"`
-	ToolUseID string      `json:"tool_use_id"`
-	Content   interface{} `json:"content,omitempty"`  // Can be string or []map[string]interface{}
-	IsError   *bool       `json:"is_error,omitempty"` // Pointer to distinguish between false and not set
+	Type      string `json:"type"`
+	ToolUseID string `json:"tool_use_id"`
+	Content   any    `json:"content,omitempty"`  // Can be string or []map[string]interface{}
+	IsError   *bool  `json:"is_error,omitempty"` // Pointer to distinguish between false and not set
 }
 
 // GetType returns the type of the content block.
@@ -92,10 +92,10 @@ const (
 // ServerToolUseBlock represents a server-side tool use request.
 // These are tools that execute on the server (e.g., web_search, web_fetch, advisor).
 type ServerToolUseBlock struct {
-	Type  string                 `json:"type"` // "server_tool_use"
-	ID    string                 `json:"id"`
-	Name  string                 `json:"name"` // e.g., "web_search", "web_fetch", "advisor"
-	Input map[string]interface{} `json:"input"`
+	Type  string         `json:"type"` // "server_tool_use"
+	ID    string         `json:"id"`
+	Name  string         `json:"name"` // e.g., "web_search", "web_fetch", "advisor"
+	Input map[string]any `json:"input"`
 }
 
 // GetType returns the type of the content block.
@@ -107,9 +107,9 @@ func (t *ServerToolUseBlock) isContentBlock() {}
 
 // ServerToolResultBlock represents the result of a server-side tool execution.
 type ServerToolResultBlock struct {
-	Type      string      `json:"type"` // "server_tool_result"
-	ToolUseID string      `json:"tool_use_id"`
-	Content   interface{} `json:"content,omitempty"` // Can be string or structured content
+	Type      string `json:"type"` // "server_tool_result"
+	ToolUseID string `json:"tool_use_id"`
+	Content   any    `json:"content,omitempty"` // Can be string or structured content
 }
 
 // GetType returns the type of the content block.
@@ -123,9 +123,9 @@ func (t *ServerToolResultBlock) isContentBlock() {}
 // When a PreToolUse hook returns "defer", the tool invocation is paused and a
 // DeferredToolUse is emitted so the caller can decide how to proceed.
 type DeferredToolUse struct {
-	ID    string                 `json:"id"`
-	Name  string                 `json:"name"`
-	Input map[string]interface{} `json:"input"`
+	ID    string         `json:"id"`
+	Name  string         `json:"name"`
+	Input map[string]any `json:"input"`
 }
 
 // UnmarshalContentBlock unmarshals a JSON content block into the appropriate type.
@@ -221,15 +221,15 @@ type Message interface {
 
 // UserMessage represents a message from the user.
 type UserMessage struct {
-	Type            string      `json:"type"`
-	Content         interface{} `json:"content"` // Can be string or []ContentBlock
-	ParentToolUseID *string     `json:"parent_tool_use_id,omitempty"`
-	UUID            *string     `json:"uuid,omitempty"`
+	Type            string  `json:"type"`
+	Content         any     `json:"content"` // Can be string or []ContentBlock
+	ParentToolUseID *string `json:"parent_tool_use_id,omitempty"`
+	UUID            *string `json:"uuid,omitempty"`
 	// ToolUseResult holds the structured form of tool_use_result. The CLI also
 	// sends this field as a bare string (a Bash failure, a <tool_use_error>);
 	// that arrives in ToolUseResultText instead. At most one is ever set.
-	ToolUseResult     map[string]interface{} `json:"tool_use_result,omitempty"`
-	ToolUseResultText *string                `json:"-"`
+	ToolUseResult     map[string]any `json:"tool_use_result,omitempty"`
+	ToolUseResultText *string        `json:"-"`
 }
 
 // GetMessageType returns the type of the message.
@@ -263,7 +263,7 @@ func (m *UserMessage) UnmarshalJSON(data []byte) error {
 	// tool_use_result is a string as often as it is an object, so it is decoded
 	// here rather than by the Alias, which would fail the whole message.
 	if len(aux.ToolUseResult) > 0 && string(aux.ToolUseResult) != "null" {
-		var asMap map[string]interface{}
+		var asMap map[string]any
 		if err := json.Unmarshal(aux.ToolUseResult, &asMap); err == nil {
 			m.ToolUseResult = asMap
 		} else {
@@ -355,7 +355,7 @@ type AssistantMessage struct {
 	Model           string                 `json:"model"`
 	ParentToolUseID *string                `json:"parent_tool_use_id,omitempty"`
 	Error           *AssistantMessageError `json:"error,omitempty"`
-	Usage           map[string]interface{} `json:"usage,omitempty"`
+	Usage           map[string]any         `json:"usage,omitempty"`
 	MessageID       *string                `json:"message_id,omitempty"`
 	StopReason      *string                `json:"stop_reason,omitempty"`
 	SessionID       *string                `json:"session_id,omitempty"`
@@ -438,12 +438,12 @@ func (m *AssistantMessage) MarshalJSON() ([]byte, error) {
 
 // SystemMessage represents a system message with metadata.
 type SystemMessage struct {
-	Type      string                 `json:"type"`
-	Subtype   string                 `json:"subtype,omitempty"`
-	Data      map[string]interface{} `json:"data,omitempty"`
-	Response  map[string]interface{} `json:"response,omitempty"`   // For control_response messages
-	Request   map[string]interface{} `json:"request,omitempty"`    // For control_request messages
-	RequestID string                 `json:"request_id,omitempty"` // For control_request/control_response messages (top-level field)
+	Type      string         `json:"type"`
+	Subtype   string         `json:"subtype,omitempty"`
+	Data      map[string]any `json:"data,omitempty"`
+	Response  map[string]any `json:"response,omitempty"`   // For control_response messages
+	Request   map[string]any `json:"request,omitempty"`    // For control_request messages
+	RequestID string         `json:"request_id,omitempty"` // For control_request/control_response messages (top-level field)
 }
 
 // UnmarshalJSON keeps the fields a system message carries outside the known
@@ -469,12 +469,12 @@ func (m *SystemMessage) UnmarshalJSON(data []byte) error {
 		if known[key] {
 			continue
 		}
-		var decoded interface{}
+		var decoded any
 		if err := json.Unmarshal(value, &decoded); err != nil {
 			continue // a field this SDK cannot decode is skipped, never fatal
 		}
 		if m.Data == nil {
-			m.Data = map[string]interface{}{}
+			m.Data = map[string]any{}
 		}
 		if _, exists := m.Data[key]; !exists {
 			m.Data[key] = decoded
@@ -592,10 +592,10 @@ func (m *TaskStartedMessage) isMessage() {}
 
 // TaskProgressMessage is emitted while a task is in progress.
 type TaskProgressMessage struct {
-	Type      string                 `json:"type"` // "task_progress"
-	TaskID    string                 `json:"task_id"`
-	SessionID string                 `json:"session_id,omitempty"`
-	Data      map[string]interface{} `json:"data,omitempty"`
+	Type      string         `json:"type"` // "task_progress"
+	TaskID    string         `json:"task_id"`
+	SessionID string         `json:"session_id,omitempty"`
+	Data      map[string]any `json:"data,omitempty"`
 }
 
 // GetMessageType returns the type of the message.
@@ -612,13 +612,13 @@ func (m *TaskProgressMessage) isMessage() {}
 
 // TaskNotificationMessage is emitted when a task completes, fails, or is stopped.
 type TaskNotificationMessage struct {
-	Type      string                 `json:"type"` // "task_notification"
-	TaskID    string                 `json:"task_id"`
-	Status    string                 `json:"status"` // "completed", "failed", "stopped"
-	SessionID string                 `json:"session_id,omitempty"`
-	Usage     *TaskUsage             `json:"usage,omitempty"`
-	Error     *string                `json:"error,omitempty"`
-	Data      map[string]interface{} `json:"data,omitempty"`
+	Type      string         `json:"type"` // "task_notification"
+	TaskID    string         `json:"task_id"`
+	Status    string         `json:"status"` // "completed", "failed", "stopped"
+	SessionID string         `json:"session_id,omitempty"`
+	Usage     *TaskUsage     `json:"usage,omitempty"`
+	Error     *string        `json:"error,omitempty"`
+	Data      map[string]any `json:"data,omitempty"`
 }
 
 // GetMessageType returns the type of the message.
@@ -648,13 +648,13 @@ func (m *TaskNotificationMessage) isMessage() {}
 // IsTerminalTaskStatus) from *either* a TaskNotificationMessage or a
 // TaskUpdatedMessage.
 type TaskUpdatedMessage struct {
-	Type      string                 `json:"type"` // "system"
-	Subtype   string                 `json:"subtype"`
-	TaskID    string                 `json:"task_id"`
-	Patch     map[string]interface{} `json:"patch,omitempty"`
-	Status    string                 `json:"-"` // Derived from Patch["status"]; empty when the patch carries no status
-	SessionID string                 `json:"session_id,omitempty"`
-	UUID      string                 `json:"uuid,omitempty"`
+	Type      string         `json:"type"` // "system"
+	Subtype   string         `json:"subtype"`
+	TaskID    string         `json:"task_id"`
+	Patch     map[string]any `json:"patch,omitempty"`
+	Status    string         `json:"-"` // Derived from Patch["status"]; empty when the patch carries no status
+	SessionID string         `json:"session_id,omitempty"`
+	UUID      string         `json:"uuid,omitempty"`
 }
 
 // GetMessageType returns the type of the message.
@@ -698,11 +698,11 @@ func (m *TaskUpdatedMessage) UnmarshalJSON(data []byte) error {
 // HookEventMessage is emitted when include_hook_events is enabled.
 // It provides visibility into hook lifecycle events during execution.
 type HookEventMessage struct {
-	Type      string                 `json:"type"` // "hook_event"
-	Event     string                 `json:"event"`
-	HookName  string                 `json:"hook_name,omitempty"`
-	Data      map[string]interface{} `json:"data,omitempty"`
-	SessionID string                 `json:"session_id,omitempty"`
+	Type      string         `json:"type"` // "hook_event"
+	Event     string         `json:"event"`
+	HookName  string         `json:"hook_name,omitempty"`
+	Data      map[string]any `json:"data,omitempty"`
+	SessionID string         `json:"session_id,omitempty"`
 }
 
 // GetMessageType returns the type of the message.
@@ -720,10 +720,10 @@ func (m *HookEventMessage) isMessage() {}
 // MirrorErrorMessage is emitted when a SessionStore.Append() call fails.
 // This allows the caller to detect transcript mirroring failures.
 type MirrorErrorMessage struct {
-	Type    string      `json:"type"` // "mirror_error"
-	Key     interface{} `json:"key,omitempty"`
-	Error   string      `json:"error"`
-	Message string      `json:"message,omitempty"`
+	Type    string `json:"type"` // "mirror_error"
+	Key     any    `json:"key,omitempty"`
+	Error   string `json:"error"`
+	Message string `json:"message,omitempty"`
 }
 
 // GetMessageType returns the type of the message.
@@ -760,21 +760,21 @@ func (m *ProtocolErrorMessage) isMessage() {}
 
 // ResultMessage represents a result message with cost and usage information.
 type ResultMessage struct {
-	Type              string                 `json:"type"`
-	Subtype           string                 `json:"subtype"`
-	DurationMs        int                    `json:"duration_ms"`
-	DurationAPIMs     int                    `json:"duration_api_ms"`
-	IsError           bool                   `json:"is_error"`
-	NumTurns          int                    `json:"num_turns"`
-	SessionID         string                 `json:"session_id"`
-	TotalCostUSD      *float64               `json:"total_cost_usd,omitempty"`
-	Usage             map[string]interface{} `json:"usage,omitempty"`
-	Result            *string                `json:"result,omitempty"`
-	StopReason        *string                `json:"stop_reason,omitempty"`
-	StructuredOutput  interface{}            `json:"structured_output,omitempty"`
-	ModelUsage        map[string]interface{} `json:"model_usage,omitempty"`
-	PermissionDenials []interface{}          `json:"permission_denials,omitempty"`
-	UUID              *string                `json:"uuid,omitempty"`
+	Type              string         `json:"type"`
+	Subtype           string         `json:"subtype"`
+	DurationMs        int            `json:"duration_ms"`
+	DurationAPIMs     int            `json:"duration_api_ms"`
+	IsError           bool           `json:"is_error"`
+	NumTurns          int            `json:"num_turns"`
+	SessionID         string         `json:"session_id"`
+	TotalCostUSD      *float64       `json:"total_cost_usd,omitempty"`
+	Usage             map[string]any `json:"usage,omitempty"`
+	Result            *string        `json:"result,omitempty"`
+	StopReason        *string        `json:"stop_reason,omitempty"`
+	StructuredOutput  any            `json:"structured_output,omitempty"`
+	ModelUsage        map[string]any `json:"model_usage,omitempty"`
+	PermissionDenials []any          `json:"permission_denials,omitempty"`
+	UUID              *string        `json:"uuid,omitempty"`
 }
 
 // GetMessageType returns the type of the message.
@@ -791,11 +791,11 @@ func (m *ResultMessage) isMessage() {}
 
 // StreamEvent represents a stream event for partial message updates during streaming.
 type StreamEvent struct {
-	Type            string                 `json:"type"`
-	UUID            string                 `json:"uuid"`
-	SessionID       string                 `json:"session_id"`
-	Event           map[string]interface{} `json:"event"` // The raw Anthropic API stream event
-	ParentToolUseID *string                `json:"parent_tool_use_id,omitempty"`
+	Type            string         `json:"type"`
+	UUID            string         `json:"uuid"`
+	SessionID       string         `json:"session_id"`
+	Event           map[string]any `json:"event"` // The raw Anthropic API stream event
+	ParentToolUseID *string        `json:"parent_tool_use_id,omitempty"`
 }
 
 // GetMessageType returns the type of the message.
@@ -832,14 +832,14 @@ const (
 
 // RateLimitInfo contains rate limit state information.
 type RateLimitInfo struct {
-	Status                RateLimitStatus        `json:"status"`
-	ResetsAt              *string                `json:"resets_at,omitempty"`
-	RateLimitType         RateLimitType          `json:"rate_limit_type"`
-	Utilization           *float64               `json:"utilization,omitempty"`
-	OverageStatus         *string                `json:"overage_status,omitempty"`
-	OverageResetsAt       *string                `json:"overage_resets_at,omitempty"`
-	OverageDisabledReason *string                `json:"overage_disabled_reason,omitempty"`
-	Raw                   map[string]interface{} `json:"raw,omitempty"`
+	Status                RateLimitStatus `json:"status"`
+	ResetsAt              *string         `json:"resets_at,omitempty"`
+	RateLimitType         RateLimitType   `json:"rate_limit_type"`
+	Utilization           *float64        `json:"utilization,omitempty"`
+	OverageStatus         *string         `json:"overage_status,omitempty"`
+	OverageResetsAt       *string         `json:"overage_resets_at,omitempty"`
+	OverageDisabledReason *string         `json:"overage_disabled_reason,omitempty"`
+	Raw                   map[string]any  `json:"raw,omitempty"`
 }
 
 // RateLimitEvent is emitted when rate limit state changes.

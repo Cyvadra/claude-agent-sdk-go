@@ -181,11 +181,11 @@ func TestSDKMCPServer_HandleListTools(t *testing.T) {
 		Tool{
 			Name:        "add",
 			Description: "Add numbers",
-			InputSchema: map[string]interface{}{
+			InputSchema: map[string]any{
 				"type": "object",
-				"properties": map[string]interface{}{
-					"a": map[string]interface{}{"type": "number"},
-					"b": map[string]interface{}{"type": "number"},
+				"properties": map[string]any{
+					"a": map[string]any{"type": "number"},
+					"b": map[string]any{"type": "number"},
 				},
 			},
 			Handler: func(ctx context.Context, args map[string]any) (any, error) { return 0, nil },
@@ -197,7 +197,7 @@ func TestSDKMCPServer_HandleListTools(t *testing.T) {
 		},
 	)
 
-	message := map[string]interface{}{
+	message := map[string]any{
 		"jsonrpc": "2.0",
 		"id":      1,
 		"method":  "tools/list",
@@ -216,12 +216,12 @@ func TestSDKMCPServer_HandleListTools(t *testing.T) {
 		t.Fatal("id mismatch")
 	}
 
-	result, ok := response["result"].(map[string]interface{})
+	result, ok := response["result"].(map[string]any)
 	if !ok {
 		t.Fatal("result is not a map")
 	}
 
-	tools, ok := result["tools"].([]map[string]interface{})
+	tools, ok := result["tools"].([]map[string]any)
 	if !ok {
 		t.Fatal("tools is not an array")
 	}
@@ -260,13 +260,13 @@ func TestSDKMCPServer_HandleCallTool_Success(t *testing.T) {
 		},
 	)
 
-	message := map[string]interface{}{
+	message := map[string]any{
 		"jsonrpc": "2.0",
 		"id":      42,
 		"method":  "tools/call",
-		"params": map[string]interface{}{
+		"params": map[string]any{
 			"name":      "add",
-			"arguments": map[string]interface{}{"a": float64(10), "b": float64(20)},
+			"arguments": map[string]any{"a": float64(10), "b": float64(20)},
 		},
 	}
 
@@ -282,12 +282,12 @@ func TestSDKMCPServer_HandleCallTool_Success(t *testing.T) {
 		t.Fatal("id mismatch")
 	}
 
-	result, ok := response["result"].(map[string]interface{})
+	result, ok := response["result"].(map[string]any)
 	if !ok {
 		t.Fatal("result is not a map")
 	}
 
-	content, ok := result["content"].([]map[string]interface{})
+	content, ok := result["content"].([]map[string]any)
 	if !ok {
 		t.Fatal("content is not an array")
 	}
@@ -325,19 +325,19 @@ func TestSDKMCPServer_HandleCallTool_StringResult(t *testing.T) {
 		},
 	)
 
-	message := map[string]interface{}{
+	message := map[string]any{
 		"jsonrpc": "2.0",
 		"id":      1,
 		"method":  "tools/call",
-		"params": map[string]interface{}{
+		"params": map[string]any{
 			"name":      "greet",
-			"arguments": map[string]interface{}{"name": "Alice"},
+			"arguments": map[string]any{"name": "Alice"},
 		},
 	}
 
 	response, _ := server.HandleMessage(context.Background(), message)
-	result := response["result"].(map[string]interface{})
-	content := result["content"].([]map[string]interface{})
+	result := response["result"].(map[string]any)
+	content := result["content"].([]map[string]any)
 
 	if content[0]["type"] != "text" {
 		t.Fatal("expected text content")
@@ -358,13 +358,13 @@ func TestSDKMCPServer_HandleCallTool_ToolNotFound(t *testing.T) {
 		},
 	)
 
-	message := map[string]interface{}{
+	message := map[string]any{
 		"jsonrpc": "2.0",
 		"id":      1,
 		"method":  "tools/call",
-		"params": map[string]interface{}{
+		"params": map[string]any{
 			"name":      "nonexistent",
-			"arguments": map[string]interface{}{},
+			"arguments": map[string]any{},
 		},
 	}
 
@@ -374,7 +374,7 @@ func TestSDKMCPServer_HandleCallTool_ToolNotFound(t *testing.T) {
 		t.Fatal("expected error response")
 	}
 
-	errObj := response["error"].(map[string]interface{})
+	errObj := response["error"].(map[string]any)
 	code := errObj["code"]
 	expectedCode := -32603
 	actualCode := int(0)
@@ -401,7 +401,7 @@ func TestSDKMCPServer_HandleCallTool_MissingParams(t *testing.T) {
 		},
 	)
 
-	message := map[string]interface{}{
+	message := map[string]any{
 		"jsonrpc": "2.0",
 		"id":      1,
 		"method":  "tools/call",
@@ -414,7 +414,7 @@ func TestSDKMCPServer_HandleCallTool_MissingParams(t *testing.T) {
 		t.Fatal("expected error response")
 	}
 
-	errObj := response["error"].(map[string]interface{})
+	errObj := response["error"].(map[string]any)
 	code := errObj["code"]
 	expectedCode := -32602
 	actualCode := int(0)
@@ -438,7 +438,7 @@ func TestSDKMCPServer_HandleUnknownMethod(t *testing.T) {
 		},
 	)
 
-	message := map[string]interface{}{
+	message := map[string]any{
 		"jsonrpc": "2.0",
 		"id":      1,
 		"method":  "unknown/method",
@@ -450,7 +450,7 @@ func TestSDKMCPServer_HandleUnknownMethod(t *testing.T) {
 		t.Fatal("expected error response for unknown method")
 	}
 
-	errObj := response["error"].(map[string]interface{})
+	errObj := response["error"].(map[string]any)
 	code := errObj["code"]
 	expectedCode := -32601
 	actualCode := int(0)
@@ -476,11 +476,11 @@ func TestSDKMCPServer_HandleCallTool_WithEmptyArgs(t *testing.T) {
 		},
 	)
 
-	message := map[string]interface{}{
+	message := map[string]any{
 		"jsonrpc": "2.0",
 		"id":      1,
 		"method":  "tools/call",
-		"params": map[string]interface{}{
+		"params": map[string]any{
 			"name": "test",
 			// No arguments
 		},
@@ -488,8 +488,8 @@ func TestSDKMCPServer_HandleCallTool_WithEmptyArgs(t *testing.T) {
 
 	response, _ := server.HandleMessage(context.Background(), message)
 
-	result := response["result"].(map[string]interface{})
-	content := result["content"].([]map[string]interface{})
+	result := response["result"].(map[string]any)
+	content := result["content"].([]map[string]any)
 
 	if len(content) == 0 {
 		t.Fatal("expected content blocks")
@@ -556,13 +556,13 @@ func TestSDKMCPServer_JSONCompatibility(t *testing.T) {
 		},
 	)
 
-	message := map[string]interface{}{
+	message := map[string]any{
 		"jsonrpc": "2.0",
 		"id":      1,
 		"method":  "tools/call",
-		"params": map[string]interface{}{
+		"params": map[string]any{
 			"name":      "test",
-			"arguments": map[string]interface{}{},
+			"arguments": map[string]any{},
 		},
 	}
 
@@ -574,7 +574,7 @@ func TestSDKMCPServer_JSONCompatibility(t *testing.T) {
 		t.Fatalf("failed to marshal response: %v", err)
 	}
 
-	var unmarshaled map[string]interface{}
+	var unmarshaled map[string]any
 	err = json.Unmarshal(jsonBytes, &unmarshaled)
 	if err != nil {
 		t.Fatalf("failed to unmarshal response: %v", err)
@@ -594,16 +594,16 @@ func TestSDKMCPServerInitializeHandshake(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewSDKMCPServer: %v", err)
 	}
-	resp, err := server.HandleMessage(context.Background(), map[string]interface{}{"jsonrpc": "2.0", "id": 0.0, "method": "initialize"})
+	resp, err := server.HandleMessage(context.Background(), map[string]any{"jsonrpc": "2.0", "id": 0.0, "method": "initialize"})
 	if err != nil {
 		t.Fatalf("initialize: %v", err)
 	}
-	result, _ := resp["result"].(map[string]interface{})
-	info, _ := result["serverInfo"].(map[string]interface{})
+	result, _ := resp["result"].(map[string]any)
+	info, _ := result["serverInfo"].(map[string]any)
 	if result["protocolVersion"] == nil || info["name"] != "calc" {
 		t.Fatalf("initialize result = %v", resp)
 	}
-	resp, _ = server.HandleMessage(context.Background(), map[string]interface{}{"jsonrpc": "2.0", "method": "notifications/initialized"})
+	resp, _ = server.HandleMessage(context.Background(), map[string]any{"jsonrpc": "2.0", "method": "notifications/initialized"})
 	if resp["error"] != nil {
 		t.Fatalf("notifications/initialized = %v, want no error", resp)
 	}

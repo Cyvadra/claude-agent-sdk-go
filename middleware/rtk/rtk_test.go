@@ -289,9 +289,9 @@ func TestRewrite_EmptyAndWhitespace(t *testing.T) {
 
 func TestCallback_NonBashPassesThrough(t *testing.T) {
 	cfg := newCfg()
-	resp, err := cfg.callback(context.Background(), map[string]interface{}{
+	resp, err := cfg.callback(context.Background(), map[string]any{
 		"tool_name":  "Read",
-		"tool_input": map[string]interface{}{"file_path": "/tmp/x"},
+		"tool_input": map[string]any{"file_path": "/tmp/x"},
 	}, nil, types.HookContext{})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -304,9 +304,9 @@ func TestCallback_NonBashPassesThrough(t *testing.T) {
 
 func TestCallback_BashRewritesAndReturnsUpdatedInput(t *testing.T) {
 	cfg := newCfg()
-	raw := map[string]interface{}{
+	raw := map[string]any{
 		"tool_name": "Bash",
-		"tool_input": map[string]interface{}{
+		"tool_input": map[string]any{
 			"command":     "git status",
 			"description": "check status",
 		},
@@ -316,7 +316,7 @@ func TestCallback_BashRewritesAndReturnsUpdatedInput(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	m := hookOutputMap(t, resp)
-	spec, ok := m["hookSpecificOutput"].(map[string]interface{})
+	spec, ok := m["hookSpecificOutput"].(map[string]any)
 	if !ok {
 		t.Fatalf("missing hookSpecificOutput: %+v", m)
 	}
@@ -326,7 +326,7 @@ func TestCallback_BashRewritesAndReturnsUpdatedInput(t *testing.T) {
 	if spec["permissionDecision"] != "allow" {
 		t.Fatalf("wrong permissionDecision: %+v", spec)
 	}
-	updated, ok := spec["updatedInput"].(map[string]interface{})
+	updated, ok := spec["updatedInput"].(map[string]any)
 	if !ok {
 		t.Fatalf("missing updatedInput: %+v", spec)
 	}
@@ -337,16 +337,16 @@ func TestCallback_BashRewritesAndReturnsUpdatedInput(t *testing.T) {
 		t.Fatalf("sibling keys dropped: %+v", updated)
 	}
 	// Original input must not have been mutated.
-	if raw["tool_input"].(map[string]interface{})["command"] != "git status" {
+	if raw["tool_input"].(map[string]any)["command"] != "git status" {
 		t.Fatalf("original tool_input mutated")
 	}
 }
 
 func TestCallback_BashUnknownCommandPassesThrough(t *testing.T) {
 	cfg := newCfg()
-	resp, _ := cfg.callback(context.Background(), map[string]interface{}{
+	resp, _ := cfg.callback(context.Background(), map[string]any{
 		"tool_name": "Bash",
-		"tool_input": map[string]interface{}{
+		"tool_input": map[string]any{
 			"command": "make build",
 		},
 	}, nil, types.HookContext{})
@@ -360,7 +360,7 @@ func TestExtractBashInput_AcceptsTypedStructInput(t *testing.T) {
 	in := &types.PreToolUseHookInput{
 		HookEventName: "PreToolUse",
 		ToolName:      "Bash",
-		ToolInput:     map[string]interface{}{"command": "git status"},
+		ToolInput:     map[string]any{"command": "git status"},
 	}
 	name, toolInput, ok := extractBashInput(in)
 	if !ok || name != "Bash" || toolInput["command"] != "git status" {
@@ -369,13 +369,13 @@ func TestExtractBashInput_AcceptsTypedStructInput(t *testing.T) {
 }
 
 // hookOutputMap encodes a hook output the way the SDK sends it to the CLI.
-func hookOutputMap(t *testing.T, out types.HookOutput) map[string]interface{} {
+func hookOutputMap(t *testing.T, out types.HookOutput) map[string]any {
 	t.Helper()
 	data, err := json.Marshal(out)
 	if err != nil {
 		t.Fatalf("marshal hook output: %v", err)
 	}
-	var m map[string]interface{}
+	var m map[string]any
 	if err := json.Unmarshal(data, &m); err != nil {
 		t.Fatalf("unmarshal hook output: %v", err)
 	}
@@ -398,9 +398,9 @@ func TestHook_OnlyIfInstalledNoOpWhenMissing(t *testing.T) {
 		WithBinary("rtk-does-not-exist-xyzzy"),
 		OnlyIfInstalled(),
 	)
-	resp, err := cfg.callback(context.Background(), map[string]interface{}{
+	resp, err := cfg.callback(context.Background(), map[string]any{
 		"tool_name":  "Bash",
-		"tool_input": map[string]interface{}{"command": "git status"},
+		"tool_input": map[string]any{"command": "git status"},
 	}, nil, types.HookContext{})
 	if err != nil {
 		t.Fatalf("err: %v", err)

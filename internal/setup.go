@@ -22,10 +22,13 @@ type Setup struct {
 
 // NewSetup validates options and builds the subprocess transport shared by the
 // interactive Client and the one-shot Query. A nil options value uses defaults.
-// It may fill in PermissionPromptToolName on the given options.
+// It does not mutate the caller's ClaudeAgentOptions.
 func NewSetup(options *types.ClaudeAgentOptions) (*Setup, error) {
 	if options == nil {
 		options = types.NewClaudeAgentOptions()
+	} else {
+		optsCopy := *options
+		options = &optsCopy
 	}
 
 	if options.CanUseTool != nil && options.PermissionPromptToolName != nil {
@@ -88,13 +91,13 @@ type userMessage struct {
 }
 
 type userMessageContent struct {
-	Role    string      `json:"role"`
-	Content interface{} `json:"content"`
+	Role    string `json:"role"`
+	Content any    `json:"content"`
 }
 
 // EncodeUserMessage builds the JSON line for a user turn. content is either a
 // string or a slice of content blocks. An empty sessionID uses DefaultSessionID.
-func EncodeUserMessage(content interface{}, sessionID string, verbatim bool) ([]byte, error) {
+func EncodeUserMessage(content any, sessionID string, verbatim bool) ([]byte, error) {
 	if sessionID == "" {
 		sessionID = DefaultSessionID
 	}

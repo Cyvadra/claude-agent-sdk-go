@@ -41,7 +41,7 @@ type Tool struct {
 	//    },
 	//    "required": []string{"name"},
 	//  }
-	InputSchema map[string]interface{}
+	InputSchema map[string]any
 
 	// Annotations provides metadata about the tool's behavior (readOnly, destructive, openWorld).
 	// These help Claude understand the tool's side effects and usage constraints.
@@ -90,7 +90,7 @@ func (s *SDKMCPServer) Version() string {
 
 // HandleMessage handles incoming JSON-RPC 2.0 messages: the MCP handshake
 // (initialize, notifications/initialized), tools/list and tools/call.
-func (s *SDKMCPServer) HandleMessage(ctx context.Context, message map[string]interface{}) (map[string]interface{}, error) {
+func (s *SDKMCPServer) HandleMessage(ctx context.Context, message map[string]any) (map[string]any, error) {
 	// Extract the method field
 	method, ok := message["method"].(string)
 	if !ok {
@@ -103,7 +103,7 @@ func (s *SDKMCPServer) HandleMessage(ctx context.Context, message map[string]int
 		return s.handleInitialize(message), nil
 	case "notifications/initialized":
 		// A notification: there is no reply, but the CLI wants a result.
-		return map[string]interface{}{"jsonrpc": "2.0", "result": map[string]interface{}{}}, nil
+		return map[string]any{"jsonrpc": "2.0", "result": map[string]any{}}, nil
 	case "tools/list":
 		return s.handleListTools(message)
 	case "tools/call":
@@ -117,25 +117,25 @@ func (s *SDKMCPServer) HandleMessage(ctx context.Context, message map[string]int
 const mcpProtocolVersion = "2024-11-05"
 
 // handleInitialize answers the MCP initialize handshake.
-func (s *SDKMCPServer) handleInitialize(message map[string]interface{}) map[string]interface{} {
-	return map[string]interface{}{
+func (s *SDKMCPServer) handleInitialize(message map[string]any) map[string]any {
+	return map[string]any{
 		"jsonrpc": "2.0",
 		"id":      message["id"],
-		"result": map[string]interface{}{
+		"result": map[string]any{
 			"protocolVersion": mcpProtocolVersion,
-			"capabilities":    map[string]interface{}{"tools": map[string]interface{}{}},
-			"serverInfo":      map[string]interface{}{"name": s.name, "version": s.version},
+			"capabilities":    map[string]any{"tools": map[string]any{}},
+			"serverInfo":      map[string]any{"name": s.name, "version": s.version},
 		},
 	}
 }
 
 // handleListTools returns the list of available tools.
-func (s *SDKMCPServer) handleListTools(message map[string]interface{}) (map[string]interface{}, error) {
-	tools := make([]map[string]interface{}, 0, len(s.toolOrder))
+func (s *SDKMCPServer) handleListTools(message map[string]any) (map[string]any, error) {
+	tools := make([]map[string]any, 0, len(s.toolOrder))
 
 	for _, name := range s.toolOrder {
 		tool := s.tools[name]
-		toolMap := map[string]interface{}{
+		toolMap := map[string]any{
 			"name":        tool.Name,
 			"description": tool.Description,
 		}
@@ -152,19 +152,19 @@ func (s *SDKMCPServer) handleListTools(message map[string]interface{}) (map[stri
 	}
 
 	id := message["id"]
-	return map[string]interface{}{
+	return map[string]any{
 		"jsonrpc": "2.0",
 		"id":      id,
-		"result": map[string]interface{}{
+		"result": map[string]any{
 			"tools": tools,
 		},
 	}, nil
 }
 
 // handleCallTool executes a tool and returns its result.
-func (s *SDKMCPServer) handleCallTool(ctx context.Context, message map[string]interface{}) (map[string]interface{}, error) {
+func (s *SDKMCPServer) handleCallTool(ctx context.Context, message map[string]any) (map[string]any, error) {
 	// Extract tool name and arguments
-	params, ok := message["params"].(map[string]interface{})
+	params, ok := message["params"].(map[string]any)
 	if !ok {
 		return s.errorResponse(message, -32602, "Invalid params: expected object"), nil
 	}
@@ -174,9 +174,9 @@ func (s *SDKMCPServer) handleCallTool(ctx context.Context, message map[string]in
 		return s.errorResponse(message, -32602, "Invalid params: missing tool name"), nil
 	}
 
-	args, ok := params["arguments"].(map[string]interface{})
+	args, ok := params["arguments"].(map[string]any)
 	if !ok {
-		args = make(map[string]interface{})
+		args = make(map[string]any)
 	}
 
 	// Find the tool
@@ -195,52 +195,52 @@ func (s *SDKMCPServer) handleCallTool(ctx context.Context, message map[string]in
 	id := message["id"]
 	content := s.formatResult(result)
 
-	return map[string]interface{}{
+	return map[string]any{
 		"jsonrpc": "2.0",
 		"id":      id,
-		"result": map[string]interface{}{
+		"result": map[string]any{
 			"content": content,
 		},
 	}, nil
 }
 
 // formatResult converts a tool result into MCP content blocks.
-func (s *SDKMCPServer) formatResult(result any) []map[string]interface{} {
-	contentBlocks := make([]map[string]interface{}, 0)
+func (s *SDKMCPServer) formatResult(result any) []map[string]any {
+	contentBlocks := make([]map[string]any, 0)
 
 	switch v := result.(type) {
 	case string:
 		// String result → text content block
-		contentBlocks = append(contentBlocks, map[string]interface{}{
+		contentBlocks = append(contentBlocks, map[string]any{
 			"type": "text",
 			"text": v,
 		})
-	case map[string]interface{}:
+	case map[string]any:
 		// Map result → try to format as text or JSON
 		if text, ok := v["text"].(string); ok {
-			contentBlocks = append(contentBlocks, map[string]interface{}{
+			contentBlocks = append(contentBlocks, map[string]any{
 				"type": "text",
 				"text": text,
 			})
 		} else {
 			// Return as JSON text
 			text := formatMapAsJSON(v)
-			contentBlocks = append(contentBlocks, map[string]interface{}{
+			contentBlocks = append(contentBlocks, map[string]any{
 				"type": "text",
 				"text": text,
 			})
 		}
-	case []interface{}:
+	case []any:
 		// Array result → each item becomes a content block
 		for _, item := range v {
-			if m, ok := item.(map[string]interface{}); ok {
+			if m, ok := item.(map[string]any); ok {
 				contentBlocks = append(contentBlocks, m)
 			}
 		}
 	default:
 		// Unknown type → convert to string
 		text := formatAsJSON(v)
-		contentBlocks = append(contentBlocks, map[string]interface{}{
+		contentBlocks = append(contentBlocks, map[string]any{
 			"type": "text",
 			"text": text,
 		})
@@ -250,12 +250,12 @@ func (s *SDKMCPServer) formatResult(result any) []map[string]interface{} {
 }
 
 // errorResponse creates a JSON-RPC error response.
-func (s *SDKMCPServer) errorResponse(message map[string]interface{}, code int, errMsg string) map[string]interface{} {
+func (s *SDKMCPServer) errorResponse(message map[string]any, code int, errMsg string) map[string]any {
 	id := message["id"]
-	return map[string]interface{}{
+	return map[string]any{
 		"jsonrpc": "2.0",
 		"id":      id,
-		"error": map[string]interface{}{
+		"error": map[string]any{
 			"code":    code,
 			"message": errMsg,
 		},
@@ -263,19 +263,19 @@ func (s *SDKMCPServer) errorResponse(message map[string]interface{}, code int, e
 }
 
 // formatAsJSON formats a value as JSON string.
-func formatAsJSON(v interface{}) string {
+func formatAsJSON(v any) string {
 	data, _ := marshalToJSON(v)
 	return string(data)
 }
 
 // formatMapAsJSON formats a map as JSON string.
-func formatMapAsJSON(m map[string]interface{}) string {
+func formatMapAsJSON(m map[string]any) string {
 	data, _ := marshalToJSON(m)
 	return string(data)
 }
 
 // marshalToJSON is a simple JSON marshaling helper.
-func marshalToJSON(v interface{}) ([]byte, error) {
+func marshalToJSON(v any) ([]byte, error) {
 	return json.Marshal(v)
 }
 
@@ -302,7 +302,7 @@ type McpServerInfo struct {
 	Status McpServerConnectionStatus `json:"status"`
 	Tools  []McpToolInfo             `json:"tools,omitempty"`
 	Error  *string                   `json:"error,omitempty"`
-	Config map[string]interface{}    `json:"config,omitempty"`
+	Config map[string]any            `json:"config,omitempty"`
 }
 
 // McpStatusResponse represents the typed response from GetMcpStatus.

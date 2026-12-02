@@ -2,6 +2,7 @@ package types
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 )
 
@@ -158,6 +159,48 @@ func TestSessionNotFoundError(t *testing.T) {
 			t.Error("expected IsSessionNotFoundError to return false for different error type")
 		}
 	})
+}
+
+func TestIsClaudeSDKError(t *testing.T) {
+	cause := errors.New("root cause")
+	sdkErrors := []struct {
+		name string
+		err  error
+	}{
+		{"ClaudeSDKError", &ClaudeSDKError{Message: "base", Cause: cause}},
+		{"CLINotFoundError", NewCLINotFoundErrorWithCause("not found", cause)},
+		{"CLIConnectionError", NewCLIConnectionErrorWithCause("conn failed", cause)},
+		{"ProcessError", NewProcessErrorWithCause("proc failed", cause)},
+		{"JSONDecodeError", NewJSONDecodeErrorWithCause("bad json", "{", cause)},
+		{"MessageParseError", NewMessageParseErrorWithCause("bad msg", "user", cause)},
+		{"ControlProtocolError", NewControlProtocolErrorWithCause("proto err", cause)},
+		{"PermissionDeniedError", NewPermissionDeniedErrorWithCause("denied", cause)},
+		{"SessionNotFoundError", NewSessionNotFoundErrorWithCause("sess-1", "missing", cause)},
+		{"ValidationError", NewValidationErrorWithCause("invalid", cause)},
+	}
+
+	for _, tc := range sdkErrors {
+		t.Run(tc.name, func(t *testing.T) {
+			if !IsClaudeSDKError(tc.err) {
+				t.Errorf("IsClaudeSDKError(%s) = false, want true", tc.name)
+			}
+			wrapped := fmt.Errorf("wrapped: %w", tc.err)
+			if !IsClaudeSDKError(wrapped) {
+				t.Errorf("IsClaudeSDKError(wrapped %s) = false, want true", tc.name)
+			}
+			var base *ClaudeSDKError
+			if !errors.As(wrapped, &base) {
+				t.Fatalf("errors.As(wrapped %s, &base) = false, want true", tc.name)
+			}
+			if base.Cause != cause {
+				t.Errorf("base.Cause = %v, want %v", base.Cause, cause)
+			}
+		})
+	}
+
+	if IsClaudeSDKError(errors.New("plain error")) {
+		t.Error("IsClaudeSDKError(plain error) = true, want false")
+	}
 }
 
 // Helper function to check if a string contains a substring.

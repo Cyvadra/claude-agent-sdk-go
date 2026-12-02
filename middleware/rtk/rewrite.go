@@ -358,6 +358,6 @@ func isEnvAssignment(tok string) bool {
 
 // cloneInput is a tiny helper that exists so rtk.go can remain free of
 // the `maps` import.
-func cloneInput(m map[string]interface{}) map[string]interface{} {
+func cloneInput(m map[string]any) map[string]any {
 	return maps.Clone(m)
 }

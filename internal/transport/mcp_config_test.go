@@ -25,7 +25,7 @@ func TestResolveMcpServers(t *testing.T) {
 	server := testSDKServer(t)
 	stdio := types.McpStdioServerConfig{Command: "npx", Args: []string{"srv"}}
 
-	arg, sdk, err := ResolveMcpServers(map[string]interface{}{
+	arg, sdk, err := ResolveMcpServers(map[string]any{
 		"calc":    server,
 		"wrapped": &types.McpSdkServerConfig{Type: "sdk", Name: "wrapped", Instance: server},
 		"ext":     stdio,
@@ -38,7 +38,7 @@ func TestResolveMcpServers(t *testing.T) {
 	}
 
 	var cfg struct {
-		McpServers map[string]map[string]interface{} `json:"mcpServers"`
+		McpServers map[string]map[string]any `json:"mcpServers"`
 	}
 	if err := json.Unmarshal([]byte(arg), &cfg); err != nil {
 		t.Fatalf("--mcp-config is not JSON: %v (%s)", err, arg)

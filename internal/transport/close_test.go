@@ -89,8 +89,11 @@ func TestBlockedWriteDoesNotBlockClose(t *testing.T) {
 	go func() { writeErr <- tr.Write(context.Background(), big) }()
 	time.Sleep(100 * time.Millisecond)
 
-	closed := make(chan error, 1)
-	go func() { closed <- tr.Close(context.Background()) }()
+	closed := make(chan struct{})
+	go func() {
+		_ = tr.Close(context.Background())
+		close(closed)
+	}()
 	select {
 	case <-closed:
 	case <-time.After(5 * time.Second):

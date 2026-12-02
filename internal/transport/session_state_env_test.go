@@ -97,7 +97,7 @@ func TestEndInputLetsCLIExit(t *testing.T) {
 	if err := tr.EndInput(ctx); err != nil {
 		t.Fatalf("second EndInput: %v", err)
 	}
-	if err := tr.Write(ctx, `{"type":"system"}`); err == nil || !strings.Contains(err.Error(), "EndInput") {
+	if err := tr.Write(ctx, `{"type":"system"}`); err == nil || !strings.Contains(err.Error(), "stdin was closed") {
 		t.Errorf("Write after EndInput: err = %v, want an end-of-input error", err)
 	}
 

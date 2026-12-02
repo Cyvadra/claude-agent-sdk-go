@@ -71,9 +71,9 @@ func TestParseTranscriptMirrorFrame_FilePath(t *testing.T) {
 	frame := &types.SystemMessage{
 		Type:    "system",
 		Subtype: "transcript_mirror",
-		Data: map[string]interface{}{
+		Data: map[string]any{
 			"filePath": "/home/u/.claude/projects/-home-u-proj/abc-123.jsonl",
-			"entries":  []interface{}{map[string]interface{}{"type": "user", "uuid": "u1"}},
+			"entries":  []any{map[string]any{"type": "user", "uuid": "u1"}},
 		},
 	}
 	key, entries, ok := parseTranscriptMirrorFrame(frame)
@@ -88,9 +88,9 @@ func TestParseTranscriptMirrorFrame_FilePath(t *testing.T) {
 	sub := &types.SystemMessage{
 		Type:    "system",
 		Subtype: "transcript_mirror",
-		Data: map[string]interface{}{
+		Data: map[string]any{
 			"filePath": "/home/u/.claude/projects/-home-u-proj/abc-123/subagents/agent-a1.jsonl",
-			"entries":  []interface{}{map[string]interface{}{"type": "user", "uuid": "u2"}},
+			"entries":  []any{map[string]any{"type": "user", "uuid": "u2"}},
 		},
 	}
 	key, _, ok = parseTranscriptMirrorFrame(sub)
@@ -102,7 +102,7 @@ func TestParseTranscriptMirrorFrame_FilePath(t *testing.T) {
 		t.Fatalf("expected key %+v, got %+v", want, key)
 	}
 
-	if _, _, ok := parseTranscriptMirrorFrame(&types.SystemMessage{Data: map[string]interface{}{"filePath": "nowhere.jsonl"}}); ok {
+	if _, _, ok := parseTranscriptMirrorFrame(&types.SystemMessage{Data: map[string]any{"filePath": "nowhere.jsonl"}}); ok {
 		t.Fatalf("expected a frame without a projects path to be rejected")
 	}
 }

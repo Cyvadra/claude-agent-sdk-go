@@ -64,7 +64,7 @@ func TestPendingControlRequestFailsWhenTransportCloses(t *testing.T) {
 func TestStopWaitsForInFlightHandlers(t *testing.T) {
 	tr := newMockTransport()
 	var started, finished atomic.Bool
-	hook := func(ctx context.Context, _ map[string]interface{}, _ *string, _ types.HookContext) (types.HookOutput, error) {
+	hook := func(ctx context.Context, _ map[string]any, _ *string, _ types.HookContext) (types.HookOutput, error) {
 		started.Store(true)
 		<-ctx.Done() // Stop cancels the query ctx
 		time.Sleep(50 * time.Millisecond)
@@ -80,7 +80,7 @@ func TestStopWaitsForInFlightHandlers(t *testing.T) {
 	tr.sendMessage(&types.SystemMessage{
 		Type:      "control_request",
 		RequestID: "r1",
-		Request:   map[string]interface{}{"subtype": "hook_callback", "callback_id": id},
+		Request:   map[string]any{"subtype": "hook_callback", "callback_id": id},
 	})
 	deadline := time.Now().Add(2 * time.Second)
 	for !started.Load() && time.Now().Before(deadline) {
@@ -113,7 +113,7 @@ func TestCLIInitiatedInterruptIsRejected(t *testing.T) {
 	tr.sendMessage(&types.SystemMessage{
 		Type:      "control_request",
 		RequestID: "cli-1",
-		Request:   map[string]interface{}{"subtype": "interrupt"},
+		Request:   map[string]any{"subtype": "interrupt"},
 	})
 	w := waitForWrite(t, tr, `"cli-1"`)
 
@@ -134,7 +134,7 @@ func TestCLIInitiatedInterruptIsRejected(t *testing.T) {
 // Concurrent Initialize calls must register hooks once.
 func TestInitializeIsSerialized(t *testing.T) {
 	tr := newMockTransport()
-	hook := func(context.Context, map[string]interface{}, *string, types.HookContext) (types.HookOutput, error) {
+	hook := func(context.Context, map[string]any, *string, types.HookContext) (types.HookOutput, error) {
 		return nil, nil
 	}
 	opts := types.NewClaudeAgentOptions()
@@ -159,7 +159,7 @@ func TestInitializeIsSerialized(t *testing.T) {
 					answered[req.RequestID] = true
 					tr.sendMessage(&types.SystemMessage{
 						Type:     "control_response",
-						Response: map[string]interface{}{"subtype": "success", "request_id": req.RequestID, "response": map[string]interface{}{}},
+						Response: map[string]any{"subtype": "success", "request_id": req.RequestID, "response": map[string]any{}},
 					})
 				}
 			}
@@ -201,18 +201,18 @@ func TestSDKMCPServerFromOptionsIsRouted(t *testing.T) {
 	opts := types.NewClaudeAgentOptions().WithMCPServer("calc", server)
 	q := NewQuery(context.Background(), newMockTransport(), opts, log.NewLogger(false), true)
 
-	resp, err := q.handleMCPMessage(map[string]interface{}{
+	resp, err := q.handleMCPMessage(map[string]any{
 		"subtype":     "mcp_message",
 		"server_name": "calc",
-		"message": map[string]interface{}{
+		"message": map[string]any{
 			"jsonrpc": "2.0", "id": 1.0, "method": "tools/call",
-			"params": map[string]interface{}{"name": "add", "arguments": map[string]interface{}{}},
+			"params": map[string]any{"name": "add", "arguments": map[string]any{}},
 		},
 	})
 	if err != nil {
 		t.Fatalf("handleMCPMessage: %v", err)
 	}
-	mcp, _ := resp["mcp_response"].(map[string]interface{})
+	mcp, _ := resp["mcp_response"].(map[string]any)
 	if mcp == nil || mcp["error"] != nil || mcp["result"] == nil {
 		t.Fatalf("mcp_response = %v, want a tool result", resp)
 	}
@@ -226,10 +226,10 @@ func TestTypedControlResponses(t *testing.T) {
 	}
 	q.initMu.Lock()
 	q.initialized = true
-	q.initializeResult = map[string]interface{}{
-		"commands":     []interface{}{map[string]interface{}{"name": "compact", "description": "Compact"}},
+	q.initializeResult = map[string]any{
+		"commands":     []any{map[string]any{"name": "compact", "description": "Compact"}},
 		"output_style": "default",
-		"models":       []interface{}{"x"},
+		"models":       []any{"x"},
 	}
 	q.initMu.Unlock()
 	info, err := q.GetServerInfo()
@@ -240,8 +240,8 @@ func TestTypedControlResponses(t *testing.T) {
 		t.Fatalf("ServerInfo = %+v", info)
 	}
 
-	status, err := decodeResponse[types.McpStatusResponse](map[string]interface{}{
-		"mcpServers": []interface{}{map[string]interface{}{"name": "calc", "status": "connected"}},
+	status, err := decodeResponse[types.McpStatusResponse](map[string]any{
+		"mcpServers": []any{map[string]any{"name": "calc", "status": "connected"}},
 	}, "MCP status")
 	if err != nil || len(status.Servers) != 1 || status.Servers[0].Status != types.McpConnectionConnected {
 		t.Fatalf("McpStatusResponse = %+v, %v", status, err)

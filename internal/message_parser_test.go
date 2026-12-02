@@ -783,50 +783,6 @@ func TestExtractType(t *testing.T) {
 	}
 }
 
-// TestTruncateString tests the string truncation helper.
-func TestTruncateString(t *testing.T) {
-	tests := []struct {
-		name   string
-		input  string
-		maxLen int
-		want   string
-	}{
-		{
-			name:   "no truncation needed",
-			input:  "short",
-			maxLen: 10,
-			want:   "short",
-		},
-		{
-			name:   "exact length",
-			input:  "exact",
-			maxLen: 5,
-			want:   "exact",
-		},
-		{
-			name:   "truncation needed",
-			input:  "this is a very long string",
-			maxLen: 10,
-			want:   "this is a ...",
-		},
-		{
-			name:   "empty string",
-			input:  "",
-			maxLen: 10,
-			want:   "",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := truncateString(tt.input, tt.maxLen)
-			if got != tt.want {
-				t.Errorf("truncateString() = %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
-
 // BenchmarkParseMessage_User benchmarks parsing a user message.
 func BenchmarkParseMessage_User(b *testing.B) {
 	for i := 0; i < b.N; i++ {

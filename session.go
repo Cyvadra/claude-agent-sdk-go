@@ -474,18 +474,18 @@ func enrichSessionInfo(store types.SessionStore, projectKey string, info *types.
 }
 
 // extractPromptText extracts plain text from a transcript user message field.
-func extractPromptText(msg interface{}) string {
+func extractPromptText(msg any) string {
 	switch m := msg.(type) {
 	case string:
 		return strings.TrimSpace(m)
-	case map[string]interface{}:
+	case map[string]any:
 		if content, ok := m["content"]; ok {
 			switch c := content.(type) {
 			case string:
 				return strings.TrimSpace(c)
-			case []interface{}:
+			case []any:
 				for _, item := range c {
-					if block, ok := item.(map[string]interface{}); ok {
+					if block, ok := item.(map[string]any); ok {
 						if text, ok := block["text"].(string); ok && strings.TrimSpace(text) != "" {
 							return strings.TrimSpace(text)
 						}
@@ -498,7 +498,7 @@ func extractPromptText(msg interface{}) string {
 }
 
 // parseTimestampMillis parses an ISO-8601 string or numeric timestamp into Unix epoch milliseconds.
-func parseTimestampMillis(v interface{}) (int64, bool) {
+func parseTimestampMillis(v any) (int64, bool) {
 	switch ts := v.(type) {
 	case string:
 		if ts == "" {

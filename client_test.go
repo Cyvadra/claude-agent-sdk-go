@@ -50,7 +50,7 @@ func TestNewClient_ConflictingPermissionOptions(t *testing.T) {
 	ctx := context.Background()
 
 	// Create a dummy callback
-	canUseTool := func(ctx context.Context, toolName string, input map[string]interface{}, permCtx types.ToolPermissionContext) (types.PermissionResult, error) {
+	canUseTool := func(ctx context.Context, toolName string, input map[string]any, permCtx types.ToolPermissionContext) (types.PermissionResult, error) {
 		return types.PermissionResultAllow{Behavior: "allow"}, nil
 	}
 
@@ -69,6 +69,34 @@ func TestNewClient_ConflictingPermissionOptions(t *testing.T) {
 	if err.Error() != "can_use_tool callback cannot be used with permission_prompt_tool_name" {
 		t.Errorf("unexpected error message: %v", err)
 	}
+}
+
+func TestNewClient_ReusingOptionsWithCanUseTool(t *testing.T) {
+	ctx := context.Background()
+
+	canUseTool := func(ctx context.Context, toolName string, input map[string]any, permCtx types.ToolPermissionContext) (types.PermissionResult, error) {
+		return types.PermissionResultAllow{Behavior: "allow"}, nil
+	}
+
+	opts := types.NewClaudeAgentOptions().
+		WithCLIPath("/bin/echo").
+		WithCanUseTool(canUseTool)
+
+	c1, err := NewClient(ctx, opts)
+	if err != nil {
+		t.Fatalf("first NewClient failed: %v", err)
+	}
+	defer func() { _ = c1.Close(ctx) }()
+
+	if opts.PermissionPromptToolName != nil {
+		t.Fatalf("NewClient mutated caller's PermissionPromptToolName to %q", *opts.PermissionPromptToolName)
+	}
+
+	c2, err := NewClient(ctx, opts)
+	if err != nil {
+		t.Fatalf("second NewClient with reused options failed: %v", err)
+	}
+	defer func() { _ = c2.Close(ctx) }()
 }
 
 func TestClient_ConnectBeforeQuery(t *testing.T) {

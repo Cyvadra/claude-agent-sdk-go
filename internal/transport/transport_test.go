@@ -557,7 +557,7 @@ func TestIntegrationSubprocessCLI(t *testing.T) {
 	}
 
 	// Try to write a simple query
-	query := map[string]interface{}{
+	query := map[string]any{
 		"type":    "control",
 		"subtype": "query",
 		"prompt":  "Hello, Claude!",
@@ -772,7 +772,7 @@ func contains(slice []string, str string) bool {
 func TestBuildCommandArgs_SystemPrompt(t *testing.T) {
 	tests := []struct {
 		name         string
-		systemPrompt interface{}
+		systemPrompt any
 		wantFlag     bool
 		wantValue    string
 		wantAppend   bool // For preset case
@@ -1547,7 +1547,7 @@ func TestBuildCommandArgs_SubagentExecution(t *testing.T) {
 		}
 
 		subagentJSON := args[subagentIdx+1]
-		var subagentData map[string]interface{}
+		var subagentData map[string]any
 		if err := json.Unmarshal([]byte(subagentJSON), &subagentData); err != nil {
 			t.Fatalf("Failed to unmarshal subagent JSON: %v", err)
 		}
@@ -1595,7 +1595,7 @@ func TestBuildCommandArgs_SubagentExecution(t *testing.T) {
 		}
 
 		subagentJSON := args[subagentIdx+1]
-		var subagentData map[string]interface{}
+		var subagentData map[string]any
 		if err := json.Unmarshal([]byte(subagentJSON), &subagentData); err != nil {
 			t.Fatalf("Failed to unmarshal subagent JSON: %v", err)
 		}
@@ -1770,12 +1770,12 @@ func TestBuildCommandArgs_FallbackModel(t *testing.T) {
 
 // TestBuildCommandArgs_OutputFormat tests output format serialization via --json-schema
 func TestBuildCommandArgs_OutputFormat(t *testing.T) {
-	format := map[string]interface{}{
+	format := map[string]any{
 		"type": "json_schema",
-		"schema": map[string]interface{}{
+		"schema": map[string]any{
 			"type": "object",
-			"properties": map[string]interface{}{
-				"answer": map[string]interface{}{"type": "string"},
+			"properties": map[string]any{
+				"answer": map[string]any{"type": "string"},
 			},
 		},
 	}

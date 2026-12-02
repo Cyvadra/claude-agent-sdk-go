@@ -178,7 +178,7 @@ func (c *Client) Connect(ctx context.Context) error {
 	defer c.mu.Unlock()
 	if c.state != stateConnecting {
 		// Close ran while we were starting; it could not see the query yet.
-		c.shutdown(ctx, q)
+		_ = c.shutdown(ctx, q)
 		return types.NewCLIConnectionErrorWithCause("connect aborted", types.ErrClientClosed)
 	}
 	c.query = q
@@ -209,7 +209,7 @@ func (c *Client) start(ctx context.Context) (*internal.Query, error) {
 	q := internal.NewQuery(c.ctx, c.transport, c.options, c.logger, true)
 	if err := q.Start(ctx); err != nil {
 		c.logger.Error("Failed to start message processing: %v", err)
-		c.shutdown(ctx, q)
+		_ = c.shutdown(ctx, q)
 		return nil, err
 	}
 
@@ -219,7 +219,7 @@ func (c *Client) start(ctx context.Context) (*internal.Query, error) {
 		} else {
 			c.logger.Error("Failed to initialize control protocol: %v", err)
 		}
-		c.shutdown(ctx, q)
+		_ = c.shutdown(ctx, q)
 		return nil, types.NewControlProtocolErrorWithCause("failed to initialize control protocol", err)
 	}
 	return q, nil
@@ -285,6 +285,9 @@ func (c *Client) activeQuery() (*internal.Query, error) {
 //	    // Process messages
 //	}
 func (c *Client) Query(ctx context.Context, prompt string) error {
+	if _, err := c.activeQuery(); err != nil {
+		return err
+	}
 	if prompt == "" {
 		return types.NewValidationError("prompt cannot be empty")
 	}
@@ -325,7 +328,7 @@ func (c *Client) Query(ctx context.Context, prompt string) error {
 //	for msg := range client.ReceiveResponse(ctx) {
 //	    // Process messages
 //	}
-func (c *Client) QueryWithContent(ctx context.Context, content interface{}) error {
+func (c *Client) QueryWithContent(ctx context.Context, content any) error {
 	if content == nil {
 		return types.NewValidationError("content cannot be nil")
 	}
@@ -333,7 +336,7 @@ func (c *Client) QueryWithContent(ctx context.Context, content interface{}) erro
 }
 
 // send writes one user turn with the given content to the CLI.
-func (c *Client) send(ctx context.Context, content interface{}) error {
+func (c *Client) send(ctx context.Context, content any) error {
 	if _, err := c.activeQuery(); err != nil {
 		return err
 	}

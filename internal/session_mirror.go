@@ -172,7 +172,7 @@ func parseTranscriptMirrorFrame(sysMsg *types.SystemMessage) (types.SessionKey, 
 	}
 
 	var key types.SessionKey
-	if rawKey, ok := sysMsg.Data["key"].(map[string]interface{}); ok {
+	if rawKey, ok := sysMsg.Data["key"].(map[string]any); ok {
 		key.ProjectKey, _ = rawKey["project_key"].(string)
 		key.SessionID, _ = rawKey["session_id"].(string)
 		key.Subpath, _ = rawKey["subpath"].(string)
@@ -195,14 +195,14 @@ func parseTranscriptMirrorFrame(sysMsg *types.SystemMessage) (types.SessionKey, 
 		return types.SessionKey{}, nil, false
 	}
 
-	rawEntries, ok := sysMsg.Data["entries"].([]interface{})
+	rawEntries, ok := sysMsg.Data["entries"].([]any)
 	if !ok || len(rawEntries) == 0 {
 		return key, nil, false
 	}
 
 	entries := make([]types.SessionStoreEntry, 0, len(rawEntries))
 	for _, item := range rawEntries {
-		if m, ok := item.(map[string]interface{}); ok {
+		if m, ok := item.(map[string]any); ok {
 			entries = append(entries, types.SessionStoreEntry(m))
 		}
 	}

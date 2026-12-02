@@ -134,7 +134,7 @@ func TestInitialize(t *testing.T) {
 	transport := newMockTransport()
 
 	// Create hook callback
-	hookCallback := func(ctx context.Context, input map[string]interface{}, toolUseID *string, hookCtx types.HookContext) (types.HookOutput, error) {
+	hookCallback := func(ctx context.Context, input map[string]any, toolUseID *string, hookCtx types.HookContext) (types.HookOutput, error) {
 		cont := true
 		return types.SyncHookJSONOutput{Continue: &cont}, nil
 	}
@@ -167,7 +167,7 @@ func TestInitialize(t *testing.T) {
 		written := transport.getWrittenData()
 
 		for _, data := range written {
-			var sentRequest map[string]interface{}
+			var sentRequest map[string]any
 			if err := json.Unmarshal([]byte(data), &sentRequest); err != nil {
 				continue
 			}
@@ -178,7 +178,7 @@ func TestInitialize(t *testing.T) {
 			}
 
 			requestID, _ := sentRequest["request_id"].(string)
-			request, _ := sentRequest["request"].(map[string]interface{})
+			request, _ := sentRequest["request"].(map[string]any)
 			subtype, _ := request["subtype"].(string)
 
 			if subtype == "initialize" {
@@ -186,10 +186,10 @@ func TestInitialize(t *testing.T) {
 				controlResponse := &types.SystemMessage{
 					Type:    "control_response",
 					Subtype: "control_response",
-					Response: map[string]interface{}{
+					Response: map[string]any{
 						"subtype":    "success",
 						"request_id": requestID,
-						"response": map[string]interface{}{
+						"response": map[string]any{
 							"capabilities": []string{"hooks", "permissions"},
 						},
 					},
@@ -253,7 +253,7 @@ func TestErrorResponse(t *testing.T) {
 	responseChan := make(chan error, 1)
 
 	go func() {
-		request := map[string]interface{}{
+		request := map[string]any{
 			"subtype": "set_permission_mode",
 			"mode":    "invalid",
 		}
@@ -270,7 +270,7 @@ func TestErrorResponse(t *testing.T) {
 		t.Fatal("no data written to transport")
 	}
 
-	var sentRequest map[string]interface{}
+	var sentRequest map[string]any
 	if err := json.Unmarshal([]byte(written[0]), &sentRequest); err != nil {
 		t.Fatalf("failed to unmarshal request: %v", err)
 	}
@@ -281,7 +281,7 @@ func TestErrorResponse(t *testing.T) {
 	controlResponse := &types.SystemMessage{
 		Type:    "control_response",
 		Subtype: "control_response",
-		Response: map[string]interface{}{
+		Response: map[string]any{
 			"subtype":    "error",
 			"request_id": requestID,
 			"error":      "invalid permission mode",
@@ -346,83 +346,83 @@ func TestQueryStartStop(t *testing.T) {
 func TestHandlePermissionRequest(t *testing.T) {
 	tests := []struct {
 		name           string
-		requestData    map[string]interface{}
+		requestData    map[string]any
 		callbackResult types.PermissionResult
 		callbackError  error
 		expectedError  bool
-		expectedResult map[string]interface{}
+		expectedResult map[string]any
 	}{
 		{
 			name: "allow permission",
-			requestData: map[string]interface{}{
+			requestData: map[string]any{
 				"subtype":   "can_use_tool",
 				"tool_name": "Bash",
-				"input":     map[string]interface{}{"command": "ls"},
+				"input":     map[string]any{"command": "ls"},
 			},
 			callbackResult: types.PermissionResultAllow{
 				Behavior: "allow",
 			},
-			expectedResult: map[string]interface{}{
+			expectedResult: map[string]any{
 				"behavior":     "allow",
-				"updatedInput": map[string]interface{}{"command": "ls"},
+				"updatedInput": map[string]any{"command": "ls"},
 			},
 		},
 		{
 			name: "deny permission",
-			requestData: map[string]interface{}{
+			requestData: map[string]any{
 				"subtype":   "can_use_tool",
 				"tool_name": "Write",
-				"input":     map[string]interface{}{"file_path": "/etc/passwd"},
+				"input":     map[string]any{"file_path": "/etc/passwd"},
 			},
 			callbackResult: types.PermissionResultDeny{
 				Behavior: "deny",
 				Message:  "Access denied",
 			},
-			expectedResult: map[string]interface{}{
+			expectedResult: map[string]any{
 				"behavior": "deny",
 				"message":  "Access denied",
 			},
 		},
 		{
 			name: "pointer result and context fields",
-			requestData: map[string]interface{}{
+			requestData: map[string]any{
 				"subtype":      "can_use_tool",
 				"tool_name":    "Read",
-				"input":        map[string]interface{}{"file_path": "/x"},
+				"input":        map[string]any{"file_path": "/x"},
 				"tool_use_id":  "toolu_1",
 				"blocked_path": "/x",
-				"permission_suggestions": []interface{}{
-					map[string]interface{}{"type": "addRules", "rules": []interface{}{map[string]interface{}{"toolName": "Read"}}},
+				"permission_suggestions": []any{
+					map[string]any{"type": "addRules", "rules": []any{map[string]any{"toolName": "Read"}}},
 				},
 			},
 			callbackResult: &types.PermissionResultDeny{Message: "no", Interrupt: true},
-			expectedResult: map[string]interface{}{"behavior": "deny", "message": "no"},
+			expectedResult: map[string]any{"behavior": "deny", "message": "no"},
 		},
 		{
 			name: "nil result is an error",
-			requestData: map[string]interface{}{
+			requestData: map[string]any{
 				"subtype":   "can_use_tool",
 				"tool_name": "Read",
-				"input":     map[string]interface{}{},
+				"input":     map[string]any{},
 			},
 			expectedError: true,
 		},
 		{
 			name: "allow with updated input",
-			requestData: map[string]interface{}{
+			requestData: map[string]any{
 				"subtype":   "can_use_tool",
 				"tool_name": "Write",
-				"input":     map[string]interface{}{"file_path": "/tmp/test.txt"},
+				"input":     map[string]any{"file_path": "/tmp/test.txt"},
 			},
 			callbackResult: types.PermissionResultAllow{
 				Behavior: "allow",
-				UpdatedInput: &map[string]interface{}{
+				UpdatedInput: &map[string]any{
 					"file_path": "/tmp/sanitized.txt",
 				},
 			},
-			expectedResult: map[string]interface{}{
+			expectedResult: map[string]any{
 				"behavior": "allow",
-				"updatedInput": map[string]interface{}{
+				"updatedInput": map[string]any{
 					"file_path": "/tmp/sanitized.txt",
 				},
 			},
@@ -435,7 +435,7 @@ func TestHandlePermissionRequest(t *testing.T) {
 			transport := newMockTransport()
 
 			opts := types.NewClaudeAgentOptions().WithCanUseTool(
-				func(ctx context.Context, toolName string, input map[string]interface{}, permCtx types.ToolPermissionContext) (types.PermissionResult, error) {
+				func(ctx context.Context, toolName string, input map[string]any, permCtx types.ToolPermissionContext) (types.PermissionResult, error) {
 					if tt.callbackError != nil {
 						return nil, tt.callbackError
 					}
@@ -500,7 +500,7 @@ func TestHandleHookCallback(t *testing.T) {
 	query := NewQuery(ctx, transport, opts, logger, true)
 
 	// Register a hook callback
-	callback := func(ctx context.Context, input map[string]interface{}, toolUseID *string, hookCtx types.HookContext) (types.HookOutput, error) {
+	callback := func(ctx context.Context, input map[string]any, toolUseID *string, hookCtx types.HookContext) (types.HookOutput, error) {
 		hookCalled = true
 		gotToolUseID = toolUseID
 		return hookOutput, nil
@@ -509,13 +509,13 @@ func TestHandleHookCallback(t *testing.T) {
 	callbackID := query.registerHookCallback(callback)
 
 	// Create hook callback request
-	requestData := map[string]interface{}{
+	requestData := map[string]any{
 		"subtype":     "hook_callback",
 		"callback_id": callbackID,
 		"tool_use_id": "toolu_123",
-		"input": map[string]interface{}{
+		"input": map[string]any{
 			"tool_name":  "Bash",
-			"tool_input": map[string]interface{}{"command": "echo test"},
+			"tool_input": map[string]any{"command": "echo test"},
 		},
 	}
 
@@ -556,14 +556,14 @@ func TestHandleMCPMessage(t *testing.T) {
 	query.AddMCPServer("test-server", mockServer)
 
 	// Test successful MCP message
-	requestData := map[string]interface{}{
+	requestData := map[string]any{
 		"subtype":     "mcp_message",
 		"server_name": "test-server",
-		"message": map[string]interface{}{
+		"message": map[string]any{
 			"jsonrpc": "2.0",
 			"id":      1,
 			"method":  "test/method",
-			"params":  map[string]interface{}{},
+			"params":  map[string]any{},
 		},
 	}
 
@@ -572,7 +572,7 @@ func TestHandleMCPMessage(t *testing.T) {
 		t.Fatalf("handleMCPMessage failed: %v", err)
 	}
 
-	mcpResponse, ok := result["mcp_response"].(map[string]interface{})
+	mcpResponse, ok := result["mcp_response"].(map[string]any)
 	if !ok {
 		t.Fatal("expected mcp_response in result")
 	}
@@ -588,12 +588,12 @@ func TestHandleMCPMessage(t *testing.T) {
 		t.Fatalf("handleMCPMessage failed: %v", err)
 	}
 
-	mcpResponse, ok = result["mcp_response"].(map[string]interface{})
+	mcpResponse, ok = result["mcp_response"].(map[string]any)
 	if !ok {
 		t.Fatal("expected mcp_response in result")
 	}
 
-	errorData, ok := mcpResponse["error"].(map[string]interface{})
+	errorData, ok := mcpResponse["error"].(map[string]any)
 	if !ok {
 		t.Fatal("expected error in mcp_response")
 	}
@@ -622,11 +622,11 @@ func TestRequestResponseCorrelation(t *testing.T) {
 	}()
 
 	// Send a control request in a goroutine
-	responseChan := make(chan map[string]interface{}, 1)
+	responseChan := make(chan map[string]any, 1)
 	errorChan := make(chan error, 1)
 
 	go func() {
-		request := map[string]interface{}{
+		request := map[string]any{
 			"subtype": "set_permission_mode",
 			"mode":    "default",
 		}
@@ -647,7 +647,7 @@ func TestRequestResponseCorrelation(t *testing.T) {
 		t.Fatal("no data written to transport")
 	}
 
-	var sentRequest map[string]interface{}
+	var sentRequest map[string]any
 	if err := json.Unmarshal([]byte(written[0]), &sentRequest); err != nil {
 		t.Fatalf("failed to unmarshal request: %v", err)
 	}
@@ -661,10 +661,10 @@ func TestRequestResponseCorrelation(t *testing.T) {
 	controlResponse := &types.SystemMessage{
 		Type:    "control_response",
 		Subtype: "control_response",
-		Response: map[string]interface{}{
+		Response: map[string]any{
 			"subtype":    "success",
 			"request_id": requestID,
-			"response": map[string]interface{}{
+			"response": map[string]any{
 				"mode": "default",
 			},
 		},
@@ -746,7 +746,7 @@ func TestControlMessageFiltering(t *testing.T) {
 	controlRequest := &types.SystemMessage{
 		Type:    "control_request",
 		Subtype: "control_request",
-		Request: map[string]interface{}{
+		Request: map[string]any{
 			"subtype": "interrupt",
 		},
 	}
@@ -800,7 +800,7 @@ func TestConcurrentRequests(t *testing.T) {
 
 			// Process all written requests
 			for _, data := range written {
-				var sentRequest map[string]interface{}
+				var sentRequest map[string]any
 				if err := json.Unmarshal([]byte(data), &sentRequest); err != nil {
 					continue
 				}
@@ -826,10 +826,10 @@ func TestConcurrentRequests(t *testing.T) {
 					controlResponse := &types.SystemMessage{
 						Type:    "control_response",
 						Subtype: "control_response",
-						Response: map[string]interface{}{
+						Response: map[string]any{
 							"subtype":    "success",
 							"request_id": requestID,
-							"response":   map[string]interface{}{},
+							"response":   map[string]any{},
 						},
 					}
 					transport.sendMessage(controlResponse)
@@ -858,7 +858,7 @@ func TestConcurrentRequests(t *testing.T) {
 		go func(index int) {
 			defer wg.Done()
 
-			request := map[string]interface{}{
+			request := map[string]any{
 				"subtype": "set_permission_mode",
 				"mode":    "default",
 			}
@@ -915,7 +915,7 @@ func TestCallbackTimeouts(t *testing.T) {
 
 	// Create a callback that times out
 	opts := types.NewClaudeAgentOptions().WithCanUseTool(
-		func(ctx context.Context, toolName string, input map[string]interface{}, permCtx types.ToolPermissionContext) (types.PermissionResult, error) {
+		func(ctx context.Context, toolName string, input map[string]any, permCtx types.ToolPermissionContext) (types.PermissionResult, error) {
 			// Simulate slow callback
 			select {
 			case <-time.After(5 * time.Second):
@@ -929,10 +929,10 @@ func TestCallbackTimeouts(t *testing.T) {
 	logger := log.NewLogger(false) // Non-verbose for tests
 	query := NewQuery(ctx, transport, opts, logger, true)
 
-	requestData := map[string]interface{}{
+	requestData := map[string]any{
 		"subtype":   "can_use_tool",
 		"tool_name": "Bash",
-		"input":     map[string]interface{}{"command": "ls"},
+		"input":     map[string]any{"command": "ls"},
 	}
 
 	// Use a short timeout context
@@ -955,11 +955,11 @@ type mockMCPServer struct {
 	version string
 }
 
-func (m *mockMCPServer) HandleMessage(ctx context.Context, message map[string]interface{}) (map[string]interface{}, error) {
-	return map[string]interface{}{
+func (m *mockMCPServer) HandleMessage(ctx context.Context, message map[string]any) (map[string]any, error) {
+	return map[string]any{
 		"jsonrpc": "2.0",
 		"id":      message["id"],
-		"result":  map[string]interface{}{},
+		"result":  map[string]any{},
 	}, nil
 }
 

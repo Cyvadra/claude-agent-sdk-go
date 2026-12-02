@@ -375,7 +375,7 @@ func TestAgentDefinitionSkills(t *testing.T) {
 		}
 
 		// Skills should be omitted from JSON when nil
-		var decoded map[string]interface{}
+		var decoded map[string]any
 		if err := json.Unmarshal(data, &decoded); err != nil {
 			t.Fatalf("failed to unmarshal: %v", err)
 		}
@@ -513,10 +513,10 @@ func TestNewOptionsFields(t *testing.T) {
 	})
 
 	t.Run("WithOutputFormat", func(t *testing.T) {
-		schema := map[string]interface{}{
+		schema := map[string]any{
 			"type": "object",
-			"properties": map[string]interface{}{
-				"answer": map[string]interface{}{"type": "string"},
+			"properties": map[string]any{
+				"answer": map[string]any{"type": "string"},
 			},
 		}
 		opts := NewClaudeAgentOptions().WithOutputFormat(schema)
@@ -561,7 +561,7 @@ func TestAgentDefinitionNewFields(t *testing.T) {
 			Memory:      &memory,
 		}
 		data, _ := json.Marshal(agent)
-		var decoded map[string]interface{}
+		var decoded map[string]any
 		_ = json.Unmarshal(data, &decoded)
 		if decoded["memory"] != "project" {
 			t.Errorf("memory should be 'project' in JSON")
@@ -572,7 +572,7 @@ func TestAgentDefinitionNewFields(t *testing.T) {
 		agent := AgentDefinition{
 			Description: "Test",
 			Prompt:      "Test",
-			McpServers:  []interface{}{"server1", map[string]interface{}{"url": "http://localhost"}},
+			McpServers:  []any{"server1", map[string]any{"url": "http://localhost"}},
 		}
 		data, _ := json.Marshal(agent)
 		var decoded AgentDefinition
@@ -585,7 +585,7 @@ func TestAgentDefinitionNewFields(t *testing.T) {
 	t.Run("omits empty fields", func(t *testing.T) {
 		agent := AgentDefinition{Description: "Test", Prompt: "Test"}
 		data, _ := json.Marshal(agent)
-		var decoded map[string]interface{}
+		var decoded map[string]any
 		_ = json.Unmarshal(data, &decoded)
 		for _, field := range []string{"memory", "mcpServers", "skills"} {
 			if _, exists := decoded[field]; exists {
@@ -608,7 +608,7 @@ func TestHookMatcherTimeout(t *testing.T) {
 		t.Fatalf("failed to marshal: %v", err)
 	}
 
-	var decoded map[string]interface{}
+	var decoded map[string]any
 	if err := json.Unmarshal(data, &decoded); err != nil {
 		t.Fatalf("failed to unmarshal: %v", err)
 	}

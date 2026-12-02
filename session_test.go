@@ -25,12 +25,12 @@ func TestSessionHelpers_MetadataEnrichmentAndMutations(t *testing.T) {
 			"timestamp": "2026-01-02T03:04:05Z",
 			"cwd":       "/tmp/my-app",
 			"gitBranch": "main",
-			"message":   map[string]interface{}{"role": "user", "content": "Fix the login bug"},
+			"message":   map[string]any{"role": "user", "content": "Fix the login bug"},
 		},
 		{
 			"type":    "assistant",
 			"uuid":    "a1",
-			"message": map[string]interface{}{"role": "assistant", "content": "Looking into it."},
+			"message": map[string]any{"role": "assistant", "content": "Looking into it."},
 		},
 	})
 	if err != nil {
