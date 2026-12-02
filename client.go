@@ -523,7 +523,7 @@ func (c *Client) ToggleMcpServer(ctx context.Context, serverName string, enabled
 }
 
 // GetMcpStatus queries the current MCP server connection status.
-func (c *Client) GetMcpStatus(ctx context.Context) (map[string]interface{}, error) {
+func (c *Client) GetMcpStatus(ctx context.Context) (*types.McpStatusResponse, error) {
 	q, err := c.activeQuery()
 	if err != nil {
 		return nil, err
@@ -531,13 +531,14 @@ func (c *Client) GetMcpStatus(ctx context.Context) (map[string]interface{}, erro
 	return q.GetMcpStatus(ctx)
 }
 
-// GetServerInfo retrieves server initialization info.
-func (c *Client) GetServerInfo(ctx context.Context) (map[string]interface{}, error) {
+// GetServerInfo returns what the CLI reported when the session was set up:
+// available slash commands, output styles and more (see ServerInfo.Raw).
+func (c *Client) GetServerInfo() (*types.ServerInfo, error) {
 	q, err := c.activeQuery()
 	if err != nil {
 		return nil, err
 	}
-	return q.GetServerInfo(ctx)
+	return q.GetServerInfo()
 }
 
 // GetContextUsage queries the current context window usage by category.

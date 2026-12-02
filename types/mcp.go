@@ -307,7 +307,7 @@ type McpServerInfo struct {
 
 // McpStatusResponse represents the typed response from GetMcpStatus.
 type McpStatusResponse struct {
-	Servers []McpServerInfo `json:"servers"`
+	Servers []McpServerInfo `json:"mcpServers"`
 }
 
 // NewSDKMCPServer creates a new MCP server with the given name and tools.

@@ -726,7 +726,6 @@ func (t *SubprocessCLITransport) buildCommandArgs() []string {
 		}
 	}
 
-
 	// Add continue conversation flag
 	if t.options != nil && t.options.ContinueConversation {
 		args = append(args, "--continue")

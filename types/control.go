@@ -518,3 +518,21 @@ type ContextUsageResponse struct {
 	// APIUsage is cumulative API usage for the session
 	APIUsage map[string]interface{} `json:"apiUsage,omitempty"`
 }
+
+// SlashCommand describes a command the CLI offers, as reported at
+// initialization.
+type SlashCommand struct {
+	Name         string `json:"name"`
+	Description  string `json:"description,omitempty"`
+	ArgumentHint string `json:"argumentHint,omitempty"`
+}
+
+// ServerInfo is what the CLI reports in its initialize response. Fields the
+// SDK does not model are available in Raw.
+type ServerInfo struct {
+	Commands              []SlashCommand `json:"commands,omitempty"`
+	OutputStyle           string         `json:"output_style,omitempty"`
+	AvailableOutputStyles []string       `json:"available_output_styles,omitempty"`
+	// Raw is the complete initialize response.
+	Raw map[string]interface{} `json:"-"`
+}

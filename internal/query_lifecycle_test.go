@@ -217,3 +217,33 @@ func TestSDKMCPServerFromOptionsIsRouted(t *testing.T) {
 		t.Fatalf("mcp_response = %v, want a tool result", resp)
 	}
 }
+
+func TestTypedControlResponses(t *testing.T) {
+	q := NewQuery(context.Background(), newMockTransport(), types.NewClaudeAgentOptions(), log.NewLogger(false), true)
+
+	if _, err := q.GetServerInfo(); err == nil {
+		t.Fatal("GetServerInfo before Initialize should fail")
+	}
+	q.initMu.Lock()
+	q.initialized = true
+	q.initializeResult = map[string]interface{}{
+		"commands":     []interface{}{map[string]interface{}{"name": "compact", "description": "Compact"}},
+		"output_style": "default",
+		"models":       []interface{}{"x"},
+	}
+	q.initMu.Unlock()
+	info, err := q.GetServerInfo()
+	if err != nil {
+		t.Fatalf("GetServerInfo: %v", err)
+	}
+	if len(info.Commands) != 1 || info.Commands[0].Name != "compact" || info.OutputStyle != "default" || info.Raw["models"] == nil {
+		t.Fatalf("ServerInfo = %+v", info)
+	}
+
+	status, err := decodeResponse[types.McpStatusResponse](map[string]interface{}{
+		"mcpServers": []interface{}{map[string]interface{}{"name": "calc", "status": "connected"}},
+	}, "MCP status")
+	if err != nil || len(status.Servers) != 1 || status.Servers[0].Status != types.McpConnectionConnected {
+		t.Fatalf("McpStatusResponse = %+v, %v", status, err)
+	}
+}
