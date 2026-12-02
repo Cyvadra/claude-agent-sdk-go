@@ -22,17 +22,17 @@ import (
 //     ...) is passed through.
 //
 // Map forms are sent as {"mcpServers": {...}}, the shape the CLI expects.
-func ResolveMcpServers(v interface{}) (cliArg string, sdk map[string]types.MCPServer, err error) {
-	var servers map[string]interface{}
+func ResolveMcpServers(v any) (cliArg string, sdk map[string]types.MCPServer, err error) {
+	var servers map[string]any
 	switch m := v.(type) {
 	case nil:
 		return "", nil, nil
 	case string:
 		return m, nil, nil
-	case map[string]interface{}:
+	case map[string]any:
 		servers = m
 	case map[string]types.MCPServer:
-		servers = make(map[string]interface{}, len(m))
+		servers = make(map[string]any, len(m))
 		for k, s := range m {
 			servers[k] = s
 		}
@@ -40,20 +40,20 @@ func ResolveMcpServers(v interface{}) (cliArg string, sdk map[string]types.MCPSe
 		return "", nil, types.NewValidationError(fmt.Sprintf("unsupported McpServers type %T: use a map of server configs or a config path", v))
 	}
 
-	cli := make(map[string]interface{}, len(servers))
+	cli := make(map[string]any, len(servers))
 	for name, cfg := range servers {
 		if server := sdkServer(cfg); server != nil {
 			if sdk == nil {
 				sdk = make(map[string]types.MCPServer)
 			}
 			sdk[name] = server
-			cli[name] = map[string]interface{}{"type": "sdk", "name": name}
+			cli[name] = map[string]any{"type": "sdk", "name": name}
 			continue
 		}
 		cli[name] = cfg
 	}
 
-	data, err := json.Marshal(map[string]interface{}{"mcpServers": cli})
+	data, err := json.Marshal(map[string]any{"mcpServers": cli})
 	if err != nil {
 		return "", nil, types.NewValidationErrorWithCause("failed to encode MCP server config", err)
 	}
@@ -61,7 +61,7 @@ func ResolveMcpServers(v interface{}) (cliArg string, sdk map[string]types.MCPSe
 }
 
 // sdkServer returns the in-process server cfg stands for, or nil.
-func sdkServer(cfg interface{}) types.MCPServer {
+func sdkServer(cfg any) types.MCPServer {
 	switch c := cfg.(type) {
 	case types.MCPServer:
 		return c

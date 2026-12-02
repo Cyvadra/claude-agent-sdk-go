@@ -64,7 +64,7 @@ func main() {
 }
 
 // preToolUseHook is called before Claude uses a tool
-func preToolUseHook(ctx context.Context, input map[string]interface{}, toolUseID *string, hookCtx types.HookContext) (types.HookOutput, error) {
+func preToolUseHook(ctx context.Context, input map[string]any, toolUseID *string, hookCtx types.HookContext) (types.HookOutput, error) {
 	fmt.Println("[Hook] PreToolUse triggered")
 
 	// You could implement custom logic here:
@@ -77,7 +77,7 @@ func preToolUseHook(ctx context.Context, input map[string]interface{}, toolUseID
 }
 
 // postToolUseHook is called after a tool execution completes
-func postToolUseHook(ctx context.Context, input map[string]interface{}, toolUseID *string, hookCtx types.HookContext) (types.HookOutput, error) {
+func postToolUseHook(ctx context.Context, input map[string]any, toolUseID *string, hookCtx types.HookContext) (types.HookOutput, error) {
 	fmt.Println("[Hook] PostToolUse triggered")
 
 	// You could implement custom logic here:

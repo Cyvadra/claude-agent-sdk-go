@@ -39,7 +39,7 @@ type SessionListSubkeysKey struct {
 
 // SessionStoreEntry represents one JSONL transcript line as observed by a SessionStore adapter.
 // Additional fields are opaque JSON — adapters must pass them through.
-type SessionStoreEntry map[string]interface{}
+type SessionStoreEntry map[string]any
 
 // SessionStoreListEntry is an entry returned by SessionStore.ListSessions.
 type SessionStoreListEntry struct {
@@ -59,7 +59,7 @@ type SessionSummaryEntry struct {
 	Mtime int64 `json:"mtime"`
 
 	// Data is opaque SDK-owned summary state. Persist verbatim; do not interpret.
-	Data map[string]interface{} `json:"data"`
+	Data map[string]any `json:"data"`
 }
 
 // SDKSessionInfo contains session metadata returned by ListSessions.
@@ -78,11 +78,11 @@ type SDKSessionInfo struct {
 
 // SessionMessage represents a user or assistant message from a session transcript.
 type SessionMessage struct {
-	Type            string      `json:"type"` // "user" or "assistant"
-	UUID            string      `json:"uuid"`
-	SessionID       string      `json:"session_id"`
-	Message         interface{} `json:"message"`
-	ParentToolUseID *string     `json:"parent_tool_use_id,omitempty"`
+	Type            string  `json:"type"` // "user" or "assistant"
+	UUID            string  `json:"uuid"`
+	SessionID       string  `json:"session_id"`
+	Message         any     `json:"message"`
+	ParentToolUseID *string `json:"parent_tool_use_id,omitempty"`
 }
 
 // SessionStore is the interface for mirroring session transcripts to external storage.

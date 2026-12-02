@@ -18,11 +18,11 @@ func main() {
 		types.Tool{
 			Name:        "add",
 			Description: "Add two numbers together",
-			InputSchema: map[string]interface{}{
+			InputSchema: map[string]any{
 				"type": "object",
-				"properties": map[string]interface{}{
-					"a": map[string]interface{}{"type": "number", "description": "First number"},
-					"b": map[string]interface{}{"type": "number", "description": "Second number"},
+				"properties": map[string]any{
+					"a": map[string]any{"type": "number", "description": "First number"},
+					"b": map[string]any{"type": "number", "description": "Second number"},
 				},
 				"required": []string{"a", "b"},
 			},
@@ -39,11 +39,11 @@ func main() {
 		types.Tool{
 			Name:        "multiply",
 			Description: "Multiply two numbers together",
-			InputSchema: map[string]interface{}{
+			InputSchema: map[string]any{
 				"type": "object",
-				"properties": map[string]interface{}{
-					"a": map[string]interface{}{"type": "number", "description": "First number"},
-					"b": map[string]interface{}{"type": "number", "description": "Second number"},
+				"properties": map[string]any{
+					"a": map[string]any{"type": "number", "description": "First number"},
+					"b": map[string]any{"type": "number", "description": "Second number"},
 				},
 				"required": []string{"a", "b"},
 			},

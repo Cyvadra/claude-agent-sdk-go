@@ -19,7 +19,7 @@ func TestSystemMessageKeepsTopLevelFields(t *testing.T) {
 	if msg.Subtype != "api_retry" {
 		t.Fatalf("subtype = %q", msg.Subtype)
 	}
-	for key, want := range map[string]interface{}{
+	for key, want := range map[string]any{
 		"attempt": float64(3), "max_retries": float64(10), "error_status": float64(429), "error": "rate_limit",
 	} {
 		if got := msg.Data[key]; got != want {
@@ -43,7 +43,7 @@ func TestSystemMessageExplicitDataWins(t *testing.T) {
 	if got := msg.Data["cwd"]; got != "/tmp" {
 		t.Errorf(`Data["cwd"] = %v, want "/tmp" (unknown top-level fields are merged in)`, got)
 	}
-	if tools, ok := msg.Data["tools"].([]interface{}); !ok || len(tools) != 1 {
+	if tools, ok := msg.Data["tools"].([]any); !ok || len(tools) != 1 {
 		t.Errorf(`Data["tools"] = %v, want the original list`, msg.Data["tools"])
 	}
 }

@@ -37,6 +37,14 @@ func IsClaudeSDKError(err error) bool {
 	return errors.As(err, &e)
 }
 
+func asClaudeSDKError(target any, message string, cause error) bool {
+	if dst, ok := target.(**ClaudeSDKError); ok {
+		*dst = &ClaudeSDKError{Message: message, Cause: cause}
+		return true
+	}
+	return false
+}
+
 // CLINotFoundError indicates that the Claude Code CLI binary could not be found.
 // This typically occurs when the CLI is not installed or not in PATH.
 type CLINotFoundError struct {
@@ -61,6 +69,11 @@ func (e *CLINotFoundError) Is(target error) bool {
 // Unwrap returns the wrapped error.
 func (e *CLINotFoundError) Unwrap() error {
 	return e.Cause
+}
+
+// As allows errors.As to match *ClaudeSDKError.
+func (e *CLINotFoundError) As(target any) bool {
+	return asClaudeSDKError(target, e.Message, e.Cause)
 }
 
 // NewCLINotFoundError creates a new CLINotFoundError with the given message.
@@ -98,6 +111,11 @@ func (e *CLIConnectionError) Is(target error) bool {
 // Unwrap returns the wrapped error.
 func (e *CLIConnectionError) Unwrap() error {
 	return e.Cause
+}
+
+// As allows errors.As to match *ClaudeSDKError.
+func (e *CLIConnectionError) As(target any) bool {
+	return asClaudeSDKError(target, e.Message, e.Cause)
 }
 
 // NewCLIConnectionError creates a new CLIConnectionError with the given message.
@@ -139,6 +157,11 @@ func (e *ProcessError) Is(target error) bool {
 // Unwrap returns the wrapped error.
 func (e *ProcessError) Unwrap() error {
 	return e.Cause
+}
+
+// As allows errors.As to match *ClaudeSDKError.
+func (e *ProcessError) As(target any) bool {
+	return asClaudeSDKError(target, e.Message, e.Cause)
 }
 
 // NewProcessError creates a new ProcessError with the given message.
@@ -193,6 +216,11 @@ func (e *JSONDecodeError) Unwrap() error {
 	return e.Cause
 }
 
+// As allows errors.As to match *ClaudeSDKError.
+func (e *JSONDecodeError) As(target any) bool {
+	return asClaudeSDKError(target, e.Message, e.Cause)
+}
+
 // NewJSONDecodeError creates a new JSONDecodeError with the given message.
 func NewJSONDecodeError(message string) *JSONDecodeError {
 	return &JSONDecodeError{Message: message}
@@ -240,6 +268,11 @@ func (e *MessageParseError) Unwrap() error {
 	return e.Cause
 }
 
+// As allows errors.As to match *ClaudeSDKError.
+func (e *MessageParseError) As(target any) bool {
+	return asClaudeSDKError(target, e.Message, e.Cause)
+}
+
 // NewMessageParseError creates a new MessageParseError with the given message.
 func NewMessageParseError(message string) *MessageParseError {
 	return &MessageParseError{Message: message}
@@ -280,6 +313,11 @@ func (e *ControlProtocolError) Is(target error) bool {
 // Unwrap returns the wrapped error.
 func (e *ControlProtocolError) Unwrap() error {
 	return e.Cause
+}
+
+// As allows errors.As to match *ClaudeSDKError.
+func (e *ControlProtocolError) As(target any) bool {
+	return asClaudeSDKError(target, e.Message, e.Cause)
 }
 
 // NewControlProtocolError creates a new ControlProtocolError with the given message.
@@ -326,6 +364,11 @@ func (e *PermissionDeniedError) Is(target error) bool {
 // Unwrap returns the wrapped error.
 func (e *PermissionDeniedError) Unwrap() error {
 	return e.Cause
+}
+
+// As allows errors.As to match *ClaudeSDKError.
+func (e *PermissionDeniedError) As(target any) bool {
+	return asClaudeSDKError(target, e.Message, e.Cause)
 }
 
 // NewPermissionDeniedError creates a new PermissionDeniedError with the given message.
@@ -425,6 +468,11 @@ func (e *SessionNotFoundError) Unwrap() error {
 	return e.Cause
 }
 
+// As allows errors.As to match *ClaudeSDKError.
+func (e *SessionNotFoundError) As(target any) bool {
+	return asClaudeSDKError(target, e.Message, e.Cause)
+}
+
 // NewSessionNotFoundError creates a new SessionNotFoundError with the given session ID and message.
 func NewSessionNotFoundError(sessionID, message string) *SessionNotFoundError {
 	return &SessionNotFoundError{
@@ -472,6 +520,11 @@ func (e *ValidationError) Is(target error) bool {
 // Unwrap returns the wrapped error.
 func (e *ValidationError) Unwrap() error {
 	return e.Cause
+}
+
+// As allows errors.As to match *ClaudeSDKError.
+func (e *ValidationError) As(target any) bool {
+	return asClaudeSDKError(target, e.Message, e.Cause)
 }
 
 // NewValidationError creates a new ValidationError with the given message.

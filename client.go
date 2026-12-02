@@ -325,7 +325,7 @@ func (c *Client) Query(ctx context.Context, prompt string) error {
 //	for msg := range client.ReceiveResponse(ctx) {
 //	    // Process messages
 //	}
-func (c *Client) QueryWithContent(ctx context.Context, content interface{}) error {
+func (c *Client) QueryWithContent(ctx context.Context, content any) error {
 	if content == nil {
 		return types.NewValidationError("content cannot be nil")
 	}
@@ -333,7 +333,7 @@ func (c *Client) QueryWithContent(ctx context.Context, content interface{}) erro
 }
 
 // send writes one user turn with the given content to the CLI.
-func (c *Client) send(ctx context.Context, content interface{}) error {
+func (c *Client) send(ctx context.Context, content any) error {
 	if _, err := c.activeQuery(); err != nil {
 		return err
 	}

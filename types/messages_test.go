@@ -35,7 +35,7 @@ func TestToolUseBlockMarshaling(t *testing.T) {
 		Type: "tool_use",
 		ID:   "test-123",
 		Name: "Bash",
-		Input: map[string]interface{}{
+		Input: map[string]any{
 			"command": "ls -la",
 		},
 	}

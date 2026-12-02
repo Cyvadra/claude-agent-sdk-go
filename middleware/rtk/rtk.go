@@ -154,7 +154,7 @@ func passthrough() types.HookOutput {
 // callback implements the PreToolUse hook. It never errors on malformed
 // input; instead it returns a pass-through response so a misbehaving hook
 // cannot break tool execution.
-func (c *config) callback(_ context.Context, input map[string]interface{}, _ *string, _ types.HookContext) (types.HookOutput, error) {
+func (c *config) callback(_ context.Context, input map[string]any, _ *string, _ types.HookContext) (types.HookOutput, error) {
 	if c.onlyIfInstalled && !c.isInstalled() {
 		return passthrough(), nil
 	}
@@ -176,7 +176,7 @@ func (c *config) callback(_ context.Context, input map[string]interface{}, _ *st
 
 	newInput := cloneInput(toolInput)
 	if newInput == nil {
-		newInput = map[string]interface{}{}
+		newInput = map[string]any{}
 	}
 	newInput["command"] = rewritten
 
@@ -204,7 +204,7 @@ func (c *config) isInstalled() bool {
 // extractBashInput unwraps the PreToolUse payload from either a
 // *types.PreToolUseHookInput, the corresponding value type, or the raw
 // map[string]interface{} that the control protocol delivers.
-func extractBashInput(input interface{}) (toolName string, toolInput map[string]interface{}, ok bool) {
+func extractBashInput(input any) (toolName string, toolInput map[string]any, ok bool) {
 	switch v := input.(type) {
 	case *types.PreToolUseHookInput:
 		if v == nil {
@@ -213,9 +213,9 @@ func extractBashInput(input interface{}) (toolName string, toolInput map[string]
 		return v.ToolName, v.ToolInput, true
 	case types.PreToolUseHookInput:
 		return v.ToolName, v.ToolInput, true
-	case map[string]interface{}:
+	case map[string]any:
 		name, _ := v["tool_name"].(string)
-		in, _ := v["tool_input"].(map[string]interface{})
+		in, _ := v["tool_input"].(map[string]any)
 		return name, in, true
 	default:
 		return "", nil, false

@@ -42,7 +42,7 @@ func fakeCLIOptions(t *testing.T, mode string) *types.ClaudeAgentOptions {
 
 func runFakeCLI(mode string) {
 	out := bufio.NewWriter(os.Stdout)
-	emit := func(v interface{}) {
+	emit := func(v any) {
 		data, _ := json.Marshal(v)
 		_, _ = out.Write(append(data, '\n'))
 		_ = out.Flush()
@@ -51,34 +51,34 @@ func runFakeCLI(mode string) {
 	in := bufio.NewScanner(os.Stdin)
 	in.Buffer(make([]byte, 1024*1024), 10*1024*1024)
 	for in.Scan() {
-		var msg map[string]interface{}
+		var msg map[string]any
 		if json.Unmarshal(in.Bytes(), &msg) != nil {
 			continue
 		}
 		switch msg["type"] {
 		case "control_request":
-			req, _ := msg["request"].(map[string]interface{})
+			req, _ := msg["request"].(map[string]any)
 			subtype, _ := req["subtype"].(string)
 			if subtype == "interrupt" && mode == "exit_on_interrupt" {
 				return
 			}
-			emit(map[string]interface{}{
+			emit(map[string]any{
 				"type": "control_response",
-				"response": map[string]interface{}{
+				"response": map[string]any{
 					"subtype":    "success",
 					"request_id": msg["request_id"],
-					"response":   map[string]interface{}{},
+					"response":   map[string]any{},
 				},
 			})
 			if subtype == "initialize" && mode == "ignore_stdin" {
 				time.Sleep(time.Hour) // never read stdin again
 			}
 		case "user":
-			emit(map[string]interface{}{
+			emit(map[string]any{
 				"type":    "assistant",
-				"message": map[string]interface{}{"role": "assistant", "model": "fake", "content": []interface{}{map[string]interface{}{"type": "text", "text": "ok"}}},
+				"message": map[string]any{"role": "assistant", "model": "fake", "content": []any{map[string]any{"type": "text", "text": "ok"}}},
 			})
-			emit(map[string]interface{}{
+			emit(map[string]any{
 				"type": "result", "subtype": "success", "duration_ms": 1, "duration_api_ms": 1,
 				"is_error": false, "num_turns": 1, "session_id": fmt.Sprint(msg["session_id"]),
 			})

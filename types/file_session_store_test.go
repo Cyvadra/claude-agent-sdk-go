@@ -28,8 +28,8 @@ func TestFileSessionStore_NativeLayoutAndCRUD(t *testing.T) {
 
 	// Append entries (with duplicate UUID)
 	err = store.Append(key, []SessionStoreEntry{
-		{"type": "user", "uuid": "u1", "message": map[string]interface{}{"role": "user", "content": "hello"}},
-		{"type": "assistant", "uuid": "a1", "message": map[string]interface{}{"role": "assistant", "content": "world"}},
+		{"type": "user", "uuid": "u1", "message": map[string]any{"role": "user", "content": "hello"}},
+		{"type": "assistant", "uuid": "a1", "message": map[string]any{"role": "assistant", "content": "world"}},
 	})
 	if err != nil {
 		t.Fatalf("Append failed: %v", err)

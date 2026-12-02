@@ -12,7 +12,7 @@ import (
 
 // initializeRequestFor runs Initialize against a mock transport and returns the
 // "request" body of the initialize control request that was written.
-func initializeRequestFor(t *testing.T, opts *types.ClaudeAgentOptions) map[string]interface{} {
+func initializeRequestFor(t *testing.T, opts *types.ClaudeAgentOptions) map[string]any {
 	t.Helper()
 	ctx := context.Background()
 	transport := newMockTransport()
@@ -23,16 +23,16 @@ func initializeRequestFor(t *testing.T, opts *types.ClaudeAgentOptions) map[stri
 	}
 	defer func() { _ = query.Stop(ctx) }()
 
-	captured := make(chan map[string]interface{}, 1)
+	captured := make(chan map[string]any, 1)
 	go func() {
 		deadline := time.Now().Add(2 * time.Second)
 		for time.Now().Before(deadline) {
 			for _, data := range transport.getWrittenData() {
-				var sent map[string]interface{}
+				var sent map[string]any
 				if err := json.Unmarshal([]byte(data), &sent); err != nil {
 					continue
 				}
-				request, _ := sent["request"].(map[string]interface{})
+				request, _ := sent["request"].(map[string]any)
 				if sent["type"] != "control_request" || request["subtype"] != "initialize" {
 					continue
 				}
@@ -40,10 +40,10 @@ func initializeRequestFor(t *testing.T, opts *types.ClaudeAgentOptions) map[stri
 				transport.sendMessage(&types.SystemMessage{
 					Type:    "control_response",
 					Subtype: "control_response",
-					Response: map[string]interface{}{
+					Response: map[string]any{
 						"subtype":    "success",
 						"request_id": sent["request_id"],
-						"response":   map[string]interface{}{},
+						"response":   map[string]any{},
 					},
 				})
 				return
@@ -70,8 +70,8 @@ func TestInitializeSendsExcludeDynamicSections(t *testing.T) {
 
 	tests := []struct {
 		name         string
-		systemPrompt interface{}
-		want         interface{} // nil means the key must be absent
+		systemPrompt any
+		want         any // nil means the key must be absent
 	}{
 		{"preset true", types.SystemPromptPreset{Type: "preset", Preset: "claude_code", ExcludeDynamicSections: &yes}, true},
 		{"preset false", types.SystemPromptPreset{Type: "preset", Preset: "claude_code", ExcludeDynamicSections: &no}, false},
@@ -102,12 +102,12 @@ func TestInitializeSendsExcludeDynamicSections(t *testing.T) {
 }
 
 func TestEncodeUserMessage(t *testing.T) {
-	decode := func(verbatim bool) map[string]interface{} {
+	decode := func(verbatim bool) map[string]any {
 		data, err := EncodeUserMessage("@secrets.txt /exit", "", verbatim)
 		if err != nil {
 			t.Fatalf("EncodeUserMessage: %v", err)
 		}
-		var m map[string]interface{}
+		var m map[string]any
 		if err := json.Unmarshal(data, &m); err != nil {
 			t.Fatalf("unmarshal: %v", err)
 		}
@@ -124,7 +124,7 @@ func TestEncodeUserMessage(t *testing.T) {
 	if v, ok := off["parent_tool_use_id"]; !ok || v != nil {
 		t.Errorf("parent_tool_use_id = %v (present=%v), want explicit null", v, ok)
 	}
-	msg, _ := off["message"].(map[string]interface{})
+	msg, _ := off["message"].(map[string]any)
 	if msg["role"] != "user" || msg["content"] != "@secrets.txt /exit" {
 		t.Errorf("message = %v", msg)
 	}

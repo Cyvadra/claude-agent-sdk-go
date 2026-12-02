@@ -166,7 +166,7 @@ type AgentDefinition struct {
 	Skills         []string               `json:"skills,omitempty"`         // List of skill names available to this agent
 	Model          *string                `json:"model,omitempty"`          // "sonnet", "opus", "haiku", "inherit"
 	Memory         *string                `json:"memory,omitempty"`         // "user", "project", "local"
-	McpServers     []interface{}          `json:"mcpServers,omitempty"`     // List of MCP server names (string) or configs (map)
+	McpServers     []any                  `json:"mcpServers,omitempty"`     // List of MCP server names (string) or configs (map)
 	ExecutionMode  *SubagentExecutionMode `json:"execution_mode,omitempty"` // How this agent executes relative to others
 	Timeout        *float64               `json:"timeout,omitempty"`        // Maximum seconds to wait for agent response
 	MaxTurns       *int                   `json:"max_turns,omitempty"`      // Maximum conversation turns for this agent
@@ -241,13 +241,13 @@ type McpSdkServerConfig struct {
 // It receives the tool name, input parameters, and context, and returns a permission result.
 // Return PermissionResultAllow or PermissionResultDeny. ctx is cancelled when
 // the session ends.
-type CanUseToolFunc func(ctx context.Context, toolName string, input map[string]interface{}, permCtx ToolPermissionContext) (PermissionResult, error)
+type CanUseToolFunc func(ctx context.Context, toolName string, input map[string]any, permCtx ToolPermissionContext) (PermissionResult, error)
 
 // HookCallbackFunc is a callback function for hook events.
 // It receives the hook input (the decoded JSON object the CLI sent), the tool
 // use ID for tool events, and context, and returns a SyncHookJSONOutput,
 // an AsyncHookJSONOutput, or nil. ctx is cancelled when the session ends.
-type HookCallbackFunc func(ctx context.Context, input map[string]interface{}, toolUseID *string, hookCtx HookContext) (HookOutput, error)
+type HookCallbackFunc func(ctx context.Context, input map[string]any, toolUseID *string, hookCtx HookContext) (HookOutput, error)
 
 // HookMatcher represents a hook matcher configuration.
 type HookMatcher struct {
@@ -266,12 +266,12 @@ type ClaudeAgentOptions struct {
 	DisallowedTools []string `json:"disallowed_tools,omitempty"`
 
 	// System prompt - can be string or SystemPromptPreset
-	SystemPrompt interface{} `json:"system_prompt,omitempty"`
+	SystemPrompt any `json:"system_prompt,omitempty"`
 
 	// MCP servers: a map[string]interface{} (or map[string]MCPServer) of
 	// servers by name, or a string config path / JSON document. Map values
 	// may be in-process MCPServer instances; see WithMCPServer.
-	McpServers interface{} `json:"-"`
+	McpServers any `json:"-"`
 
 	// Permission configuration
 	PermissionMode           *PermissionMode `json:"permission_mode,omitempty"`
@@ -345,7 +345,7 @@ type ClaudeAgentOptions struct {
 	TaskBudget *TaskBudget `json:"task_budget,omitempty"`
 
 	// Skills to enable for the main session ("all" or specific skill names)
-	Skills interface{} `json:"skills,omitempty"` // Can be []string or "all"
+	Skills any `json:"skills,omitempty"` // Can be []string or "all"
 
 	// VerbatimPrompts delivers user messages to the CLI exactly as written:
 	// no @path file expansion and no slash-command dispatch. Enable it when
@@ -360,7 +360,7 @@ type ClaudeAgentOptions struct {
 	StrictMcpConfig bool `json:"strict_mcp_config,omitempty"`
 
 	// Structured output format (JSON schema for constraining output)
-	OutputFormat map[string]interface{} `json:"output_format,omitempty"`
+	OutputFormat map[string]any `json:"output_format,omitempty"`
 
 	// File checkpointing - track file changes for rewind capability
 	EnableFileCheckpointing bool `json:"enable_file_checkpointing,omitempty"`
@@ -415,7 +415,7 @@ func (o *ClaudeAgentOptions) WithDisallowedTools(tools ...string) *ClaudeAgentOp
 }
 
 // WithSystemPrompt sets the system prompt (can be string or SystemPromptPreset).
-func (o *ClaudeAgentOptions) WithSystemPrompt(prompt interface{}) *ClaudeAgentOptions {
+func (o *ClaudeAgentOptions) WithSystemPrompt(prompt any) *ClaudeAgentOptions {
 	o.SystemPrompt = prompt
 	return o
 }
@@ -437,10 +437,10 @@ func (o *ClaudeAgentOptions) WithSystemPromptPreset(preset SystemPromptPreset) *
 // (McpStdioServerConfig, McpSSEServerConfig, McpHTTPServerConfig). If
 // McpServers currently holds something other than a map[string]interface{}
 // (for example a config path), it is replaced.
-func (o *ClaudeAgentOptions) WithMCPServer(name string, server interface{}) *ClaudeAgentOptions {
-	servers, ok := o.McpServers.(map[string]interface{})
+func (o *ClaudeAgentOptions) WithMCPServer(name string, server any) *ClaudeAgentOptions {
+	servers, ok := o.McpServers.(map[string]any)
 	if !ok {
-		servers = make(map[string]interface{})
+		servers = make(map[string]any)
 	}
 	servers[name] = server
 	o.McpServers = servers
@@ -448,7 +448,7 @@ func (o *ClaudeAgentOptions) WithMCPServer(name string, server interface{}) *Cla
 }
 
 // WithMcpServers sets the MCP servers configuration.
-func (o *ClaudeAgentOptions) WithMcpServers(servers interface{}) *ClaudeAgentOptions {
+func (o *ClaudeAgentOptions) WithMcpServers(servers any) *ClaudeAgentOptions {
 	o.McpServers = servers
 	return o
 }
@@ -674,7 +674,7 @@ func (o *ClaudeAgentOptions) WithSandbox(sandbox *SandboxSettings) *ClaudeAgentO
 }
 
 // WithOutputFormat sets the structured output format (JSON schema).
-func (o *ClaudeAgentOptions) WithOutputFormat(format map[string]interface{}) *ClaudeAgentOptions {
+func (o *ClaudeAgentOptions) WithOutputFormat(format map[string]any) *ClaudeAgentOptions {
 	o.OutputFormat = format
 	return o
 }
@@ -781,7 +781,7 @@ func (o *ClaudeAgentOptions) WithVerbatimPrompts(verbatim bool) *ClaudeAgentOpti
 
 // WithSkills sets the skills to enable for the main session.
 // Pass "all" as a string to enable all skills, or a []string with specific skill names.
-func (o *ClaudeAgentOptions) WithSkills(skills interface{}) *ClaudeAgentOptions {
+func (o *ClaudeAgentOptions) WithSkills(skills any) *ClaudeAgentOptions {
 	o.Skills = skills
 	return o
 }

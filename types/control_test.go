@@ -58,7 +58,7 @@ func TestSDKControlPermissionRequest(t *testing.T) {
 	req := &SDKControlPermissionRequest{
 		Subtype:  "can_use_tool",
 		ToolName: "Bash",
-		Input: map[string]interface{}{
+		Input: map[string]any{
 			"command": "ls -la",
 		},
 	}
@@ -130,7 +130,7 @@ func TestPreToolUseHookInput(t *testing.T) {
 		},
 		HookEventName: "PreToolUse",
 		ToolName:      "Bash",
-		ToolInput: map[string]interface{}{
+		ToolInput: map[string]any{
 			"command": "echo hello",
 		},
 	}
@@ -161,7 +161,7 @@ func TestPostToolUseFailureHookInput(t *testing.T) {
 		},
 		HookEventName: "PostToolUseFailure",
 		ToolName:      "Bash",
-		ToolInput: map[string]interface{}{
+		ToolInput: map[string]any{
 			"command": "rm -rf /",
 		},
 		ToolUseID: &toolUseID,
@@ -265,7 +265,7 @@ func TestPermissionRequestHookInput(t *testing.T) {
 		},
 		HookEventName: "PermissionRequest",
 		ToolName:      "Write",
-		ToolInput: map[string]interface{}{
+		ToolInput: map[string]any{
 			"file_path": "/etc/hosts",
 		},
 		PermissionSuggestions: []PermissionUpdate{
@@ -353,7 +353,7 @@ func TestSubagentContextFields(t *testing.T) {
 			BaseHookInput: BaseHookInput{SessionID: "s1", TranscriptPath: "/t", CWD: "/c"},
 			HookEventName: "PreToolUse",
 			ToolName:      "Bash",
-			ToolInput:     map[string]interface{}{"command": "ls"},
+			ToolInput:     map[string]any{"command": "ls"},
 			ToolUseID:     &toolUseID,
 			AgentID:       &agentID,
 			AgentType:     &agentType,
@@ -375,7 +375,7 @@ func TestSubagentContextFields(t *testing.T) {
 			BaseHookInput: BaseHookInput{SessionID: "s1", TranscriptPath: "/t", CWD: "/c"},
 			HookEventName: "PostToolUse",
 			ToolName:      "Bash",
-			ToolInput:     map[string]interface{}{"command": "ls"},
+			ToolInput:     map[string]any{"command": "ls"},
 			ToolResponse:  "file1.txt",
 			ToolUseID:     &toolUseID,
 			AgentID:       &agentID,
@@ -398,7 +398,7 @@ func TestSubagentContextFields(t *testing.T) {
 			BaseHookInput: BaseHookInput{SessionID: "s1", TranscriptPath: "/t", CWD: "/c"},
 			HookEventName: "PostToolUseFailure",
 			ToolName:      "Bash",
-			ToolInput:     map[string]interface{}{"command": "rm"},
+			ToolInput:     map[string]any{"command": "rm"},
 			Error:         "denied",
 			IsInterrupt:   &isInterrupt,
 			AgentID:       &agentID,
@@ -441,7 +441,7 @@ func TestSubagentContextFields(t *testing.T) {
 			BaseHookInput: BaseHookInput{SessionID: "s1", TranscriptPath: "/t", CWD: "/c"},
 			HookEventName: "PermissionRequest",
 			ToolName:      "Write",
-			ToolInput:     map[string]interface{}{"path": "/tmp/x"},
+			ToolInput:     map[string]any{"path": "/tmp/x"},
 			AgentID:       &agentID,
 			AgentType:     &agentType,
 		}

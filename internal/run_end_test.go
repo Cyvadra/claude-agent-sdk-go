@@ -10,7 +10,7 @@ import (
 )
 
 func sessionState(state string, hostOnly bool) *types.SystemMessage {
-	data := map[string]interface{}{"state": state}
+	data := map[string]any{"state": state}
 	if hostOnly {
 		data["sdk_host_only"] = true
 	}
@@ -37,7 +37,7 @@ func startRunQuery(t *testing.T, ceiling string) (*Query, *mockTransport) {
 	ctx := context.Background()
 	transport := newMockTransport()
 	opts := types.NewClaudeAgentOptions()
-	opts.CanUseTool = func(context.Context, string, map[string]interface{}, types.ToolPermissionContext) (types.PermissionResult, error) {
+	opts.CanUseTool = func(context.Context, string, map[string]any, types.ToolPermissionContext) (types.PermissionResult, error) {
 		return nil, nil
 	}
 	opts.Env = map[string]string{runEndCeilingEnv: ceiling}
