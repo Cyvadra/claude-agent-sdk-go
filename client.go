@@ -2,9 +2,7 @@ package claude
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"sync"
 
 	"github.com/schlunsen/claude-agent-sdk-go/internal"
@@ -91,68 +89,16 @@ type Client struct {
 //   - A new Client instance
 //   - An error if the CLI cannot be found or options are invalid
 func NewClient(ctx context.Context, options *types.ClaudeAgentOptions) (*Client, error) {
-	// Use default options if not provided
-	if options == nil {
-		options = types.NewClaudeAgentOptions()
+	setup, err := internal.NewSetup(options)
+	if err != nil {
+		return nil, err
 	}
 
-	// Validate permission callback configuration
-	if options.CanUseTool != nil && options.PermissionPromptToolName != nil {
-		return nil, fmt.Errorf("can_use_tool callback cannot be used with permission_prompt_tool_name")
-	}
-
-	// If CanUseTool is provided, automatically set PermissionPromptToolName to "stdio"
-	if options.CanUseTool != nil && options.PermissionPromptToolName == nil {
-		stdio := "stdio"
-		options.PermissionPromptToolName = &stdio
-	}
-
-	// Find CLI path
-	cliPath := ""
-	if options.CLIPath != nil {
-		cliPath = *options.CLIPath
-	} else {
-		var err error
-		cliPath, err = transport.FindCLI()
-		if err != nil {
-			return nil, err
-		}
-	}
-
-	// Determine working directory
-	cwd := ""
-	if options.CWD != nil {
-		cwd = *options.CWD
-	}
-
-	// Prepare environment
-	env := make(map[string]string)
-	if options.Env != nil {
-		for k, v := range options.Env {
-			env[k] = v
-		}
-	}
-
-	// Create client context
 	clientCtx, cancel := context.WithCancel(ctx)
-
-	// Create logger
-	logger := log.NewLogger(options.Verbose)
-
-	// Determine resume session ID from options
-	resumeID := ""
-	if options.Resume != nil && *options.Resume != "" {
-		resumeID = *options.Resume
-	}
-
-	// Create subprocess transport with optional resume and options
-	transportInst := transport.NewSubprocessCLITransport(cliPath, cwd, env, logger, resumeID, options)
-
 	return &Client{
-		options:   options,
-		transport: transportInst,
-		logger:    logger,
-		connected: false,
+		options:   setup.Options,
+		transport: setup.Transport,
+		logger:    setup.Logger,
 		ctx:       clientCtx,
 		cancel:    cancel,
 	}, nil
@@ -269,42 +215,10 @@ func (c *Client) Connect(ctx context.Context) error {
 //	    // Process messages
 //	}
 func (c *Client) Query(ctx context.Context, prompt string) error {
-	c.mu.Lock()
-	if !c.connected {
-		c.mu.Unlock()
-		return types.NewCLIConnectionError("not connected - call Connect() first")
-	}
-	c.mu.Unlock()
-
-	// Validate prompt
 	if prompt == "" {
-		return fmt.Errorf("prompt cannot be empty")
+		return types.NewValidationError("prompt cannot be empty")
 	}
-
-	// Build query message
-	queryMsg := map[string]interface{}{
-		"type": "user",
-		"message": map[string]interface{}{
-			"role":    "user",
-			"content": prompt,
-		},
-		"parent_tool_use_id": nil,
-		"session_id":         "default",
-	}
-
-	internal.StampUserMessage(queryMsg, c.options.VerbatimPrompts)
-
-	// Marshal and send
-	data, err := json.Marshal(queryMsg)
-	if err != nil {
-		return types.NewControlProtocolErrorWithCause("failed to marshal query", err)
-	}
-
-	if err := c.transport.Write(ctx, string(data)); err != nil {
-		return err
-	}
-
-	return nil
+	return c.send(ctx, prompt)
 }
 
 // QueryWithContent sends a structured content query (text + images) to Claude.
@@ -342,6 +256,14 @@ func (c *Client) Query(ctx context.Context, prompt string) error {
 //	    // Process messages
 //	}
 func (c *Client) QueryWithContent(ctx context.Context, content interface{}) error {
+	if content == nil {
+		return types.NewValidationError("content cannot be nil")
+	}
+	return c.send(ctx, content)
+}
+
+// send writes one user turn with the given content to the CLI.
+func (c *Client) send(ctx context.Context, content interface{}) error {
 	c.mu.Lock()
 	if !c.connected {
 		c.mu.Unlock()
@@ -349,35 +271,11 @@ func (c *Client) QueryWithContent(ctx context.Context, content interface{}) erro
 	}
 	c.mu.Unlock()
 
-	// Validate content
-	if content == nil {
-		return fmt.Errorf("content cannot be nil")
-	}
-
-	// Build query message with structured content
-	queryMsg := map[string]interface{}{
-		"type": "user",
-		"message": map[string]interface{}{
-			"role":    "user",
-			"content": content, // This can be a string or []ContentBlock
-		},
-		"parent_tool_use_id": nil,
-		"session_id":         "default",
-	}
-
-	internal.StampUserMessage(queryMsg, c.options.VerbatimPrompts)
-
-	// Marshal and send
-	data, err := json.Marshal(queryMsg)
+	data, err := internal.EncodeUserMessage(content, "", c.options.VerbatimPrompts)
 	if err != nil {
-		return types.NewControlProtocolErrorWithCause("failed to marshal query", err)
-	}
-
-	if err := c.transport.Write(ctx, string(data)); err != nil {
 		return err
 	}
-
-	return nil
+	return c.transport.Write(ctx, string(data))
 }
 
 // ReceiveResponse returns a channel of response messages from Claude.

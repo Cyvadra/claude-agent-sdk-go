@@ -2,12 +2,8 @@ package claude
 
 import (
 	"context"
-	"encoding/json"
-	"fmt"
 
 	"github.com/schlunsen/claude-agent-sdk-go/internal"
-	"github.com/schlunsen/claude-agent-sdk-go/internal/log"
-	"github.com/schlunsen/claude-agent-sdk-go/internal/transport"
 	"github.com/schlunsen/claude-agent-sdk-go/types"
 )
 
@@ -70,54 +66,17 @@ import (
 //   - A read-only channel of Message types
 //   - An error if connection or initialization fails
 func Query(ctx context.Context, prompt string, options *types.ClaudeAgentOptions) (<-chan types.Message, error) {
-	// Use default options if not provided
-	if options == nil {
-		options = types.NewClaudeAgentOptions()
-	}
-
-	// Validate prompt
 	if prompt == "" {
-		return nil, fmt.Errorf("prompt cannot be empty")
+		return nil, types.NewValidationError("prompt cannot be empty")
 	}
 
-	// Find Claude CLI path
-	cliPath := ""
-	if options.CLIPath != nil {
-		cliPath = *options.CLIPath
-	} else {
-		var err error
-		cliPath, err = transport.FindCLI()
-		if err != nil {
-			return nil, err
-		}
+	setup, err := internal.NewSetup(options)
+	if err != nil {
+		return nil, err
 	}
-
-	// Determine working directory
-	cwd := ""
-	if options.CWD != nil {
-		cwd = *options.CWD
-	}
-
-	// Create transport with --print flag for non-streaming mode
-	env := make(map[string]string)
-	if options.Env != nil {
-		for k, v := range options.Env {
-			env[k] = v
-		}
-	}
-
-	// Create logger with verbosity from options
-	verbose := options != nil && options.Verbose
-	logger := log.NewLogger(verbose)
-
-	// Determine resume session ID from options
-	resumeID := ""
-	if options.Resume != nil && *options.Resume != "" {
-		resumeID = *options.Resume
-	}
-
-	// Create subprocess transport with optional resume and options
-	transportInst := transport.NewSubprocessCLITransport(cliPath, cwd, env, logger, resumeID, options)
+	options = setup.Options
+	transportInst := setup.Transport
+	logger := setup.Logger
 
 	// Connect to CLI
 	if err := transportInst.Connect(ctx); err != nil {
@@ -133,32 +92,11 @@ func Query(ctx context.Context, prompt string, options *types.ClaudeAgentOptions
 		return nil, err
 	}
 
-	// Use resume ID as session ID, or default if not resuming
-	sessionID := "default-session"
-	if resumeID != "" {
-		sessionID = resumeID
-	}
-
-	// Build the query message to send to CLI
-	// Format matches Python SDK: type, message{role,content}, parent_tool_use_id, session_id
-	queryMsg := map[string]interface{}{
-		"type": "user",
-		"message": map[string]interface{}{
-			"role":    "user",
-			"content": prompt,
-		},
-		"parent_tool_use_id": nil,
-		"session_id":         sessionID,
-	}
-
-	internal.StampUserMessage(queryMsg, options.VerbatimPrompts)
-
-	// Marshal and send
-	data, err := json.Marshal(queryMsg)
+	data, err := internal.EncodeUserMessage(prompt, setup.ResumeID, options.VerbatimPrompts)
 	if err != nil {
 		_ = queryHandler.Stop(ctx)
 		_ = transportInst.Close(ctx)
-		return nil, types.NewControlProtocolErrorWithCause("failed to marshal query", err)
+		return nil, err
 	}
 
 	if err := transportInst.Write(ctx, string(data)); err != nil {

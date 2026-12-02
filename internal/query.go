@@ -118,18 +118,6 @@ func presetExcludeDynamicSections(systemPrompt interface{}) *bool {
 	return nil
 }
 
-// StampUserMessage applies ClaudeAgentOptions.VerbatimPrompts to an outgoing
-// user message. When verbatim is true it sets "client_composed" to true
-// (overwriting any caller-supplied value) so the CLI delivers the text as
-// written, with no @path expansion and no slash-command dispatch. The message
-// is modified in place and returned.
-func StampUserMessage(msg map[string]interface{}, verbatim bool) map[string]interface{} {
-	if verbatim {
-		msg["client_composed"] = true
-	}
-	return msg
-}
-
 // Initialize sends initialization control request if in streaming mode.
 func (q *Query) Initialize(ctx context.Context) (map[string]interface{}, error) {
 	if !q.isStreamingMode {

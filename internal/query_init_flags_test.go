@@ -101,28 +101,35 @@ func TestInitializeSendsExcludeDynamicSections(t *testing.T) {
 	}
 }
 
-func TestStampUserMessage(t *testing.T) {
-	newMsg := func() map[string]interface{} {
-		return map[string]interface{}{
-			"type":    "user",
-			"message": map[string]interface{}{"role": "user", "content": "@secrets.txt /exit"},
+func TestEncodeUserMessage(t *testing.T) {
+	decode := func(verbatim bool) map[string]interface{} {
+		data, err := EncodeUserMessage("@secrets.txt /exit", "", verbatim)
+		if err != nil {
+			t.Fatalf("EncodeUserMessage: %v", err)
 		}
+		var m map[string]interface{}
+		if err := json.Unmarshal(data, &m); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		return m
 	}
 
-	off := StampUserMessage(newMsg(), false)
+	off := decode(false)
 	if _, ok := off["client_composed"]; ok {
 		t.Error("client_composed should not be set when verbatim is off")
 	}
-
-	on := StampUserMessage(newMsg(), true)
-	if on["client_composed"] != true {
-		t.Errorf("client_composed = %v, want true", on["client_composed"])
+	if off["session_id"] != DefaultSessionID {
+		t.Errorf("session_id = %v, want %q", off["session_id"], DefaultSessionID)
+	}
+	if v, ok := off["parent_tool_use_id"]; !ok || v != nil {
+		t.Errorf("parent_tool_use_id = %v (present=%v), want explicit null", v, ok)
+	}
+	msg, _ := off["message"].(map[string]interface{})
+	if msg["role"] != "user" || msg["content"] != "@secrets.txt /exit" {
+		t.Errorf("message = %v", msg)
 	}
 
-	// A caller-supplied value is overwritten when verbatim is on.
-	msg := newMsg()
-	msg["client_composed"] = false
-	if StampUserMessage(msg, true)["client_composed"] != true {
-		t.Error("client_composed should be forced to true when verbatim is on")
+	if on := decode(true); on["client_composed"] != true {
+		t.Errorf("client_composed = %v, want true", on["client_composed"])
 	}
 }
