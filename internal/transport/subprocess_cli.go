@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/schlunsen/claude-agent-sdk-go/internal/log"
 	"github.com/schlunsen/claude-agent-sdk-go/types"
@@ -48,14 +49,34 @@ type SubprocessCLITransport struct {
 
 	// Writer for stdin
 	writer *JSONLineWriter
-	// inputEnded is set once EndInput closed stdin
+	// inputEnded is set once EndInput or Close closed stdin
 	inputEnded bool
 
-	// Error tracking
+	// writeSem serializes stdin writes (a 1-slot semaphore, so acquiring it
+	// can honor a ctx). It is held for the whole of a write, even one whose
+	// caller gave up, so lines never interleave. Close never takes it.
+	writeSem chan struct{}
+
+	// closing is closed by Close; the reader then discards output instead of
+	// blocking on a consumer that has gone away.
+	closing   chan struct{}
+	closeOnce sync.Once
+	// exited is closed once the process has been reaped; waitErr holds the
+	// result of cmd.Wait.
+	exited  chan struct{}
+	waitErr error
+
+	// mu guards the fields below and the process/pipe fields above. It is
+	// never held across blocking I/O.
 	mu    sync.Mutex
 	err   error
 	ready bool
 }
+
+// closeGracePeriod is how long Close waits for the CLI to exit on its own
+// after stdin is closed (so it can finish writing its transcript) before it
+// kills the process. A variable so tests can shorten it.
+var closeGracePeriod = 5 * time.Second
 
 // NewSubprocessCLITransport creates a new transport instance.
 // The cliPath should point to the claude binary.
@@ -73,6 +94,9 @@ func NewSubprocessCLITransport(cliPath, cwd string, env map[string]string, logge
 		resumeSessionID: resumeSessionID,
 		options:         options,
 		messages:        make(chan types.Message, 10), // Buffered channel for smooth streaming
+		writeSem:        make(chan struct{}, 1),
+		closing:         make(chan struct{}),
+		exited:          make(chan struct{}),
 	}
 }
 
@@ -207,11 +231,25 @@ func (t *SubprocessCLITransport) Connect(ctx context.Context) error {
 	// Create JSON line writer for stdin
 	t.writer = NewJSONLineWriter(t.stdin)
 
-	// Launch message reader loop in goroutine
-	go t.messageReaderLoop(t.ctx)
-
-	// Launch stderr reader for debugging
-	go t.readStderr(t.ctx)
+	// Read stdout and stderr, then reap the process. cmd.Wait closes the
+	// pipes, so it must not run until both readers have finished.
+	stdoutDone := make(chan struct{})
+	stderrDone := make(chan struct{})
+	go func() {
+		defer close(stdoutDone)
+		t.messageReaderLoop(t.ctx)
+	}()
+	go func() {
+		defer close(stderrDone)
+		t.readStderr(t.ctx)
+	}()
+	cmd := t.cmd
+	go func() {
+		<-stdoutDone
+		<-stderrDone
+		t.waitErr = cmd.Wait()
+		close(t.exited)
+	}()
 
 	// Mark as ready
 	t.ready = true
@@ -294,10 +332,14 @@ func (t *SubprocessCLITransport) messageReaderLoop(ctx context.Context) {
 
 		t.logger.Debug("Received message from CLI: type=%s", msg.GetMessageType())
 
-		// Send message to channel (respect context cancellation)
+		// Send message to channel (respect context cancellation). Once Close
+		// has started nobody reads any more, so keep draining the CLI's
+		// output without delivering it.
 		select {
 		case <-ctx.Done():
 			return
+		case <-t.closing:
+			continue
 		case t.messages <- msg:
 			// Message sent successfully
 		}
@@ -306,52 +348,112 @@ func (t *SubprocessCLITransport) messageReaderLoop(ctx context.Context) {
 
 // Write sends a JSON message to the subprocess stdin.
 // The data should be a complete JSON string (newline will be added automatically).
+//
+// Write honors ctx while waiting for an earlier write and while writing. If ctx
+// ends in the middle of a write, the line may be half-written, so the
+// transport is marked broken and later writes fail.
 func (t *SubprocessCLITransport) Write(ctx context.Context, data string) error {
+	if err := ctx.Err(); err != nil {
+		return types.NewCLIConnectionErrorWithCause("write cancelled", err)
+	}
+	// Fail fast on a closed or broken transport rather than queueing behind a
+	// write that may never finish.
+	if _, err := t.writerForWrite(); err != nil {
+		return err
+	}
+	if err := t.acquireWrite(ctx); err != nil {
+		return err
+	}
+
+	w, err := t.writerForWrite()
+	if err != nil {
+		t.releaseWrite()
+		return err
+	}
+
+	t.logger.Debug("Sending message to CLI stdin (%d bytes)", len(data))
+	errc := make(chan error, 1)
+	go func() {
+		defer t.releaseWrite()
+		errc <- w.WriteLine(data)
+	}()
+
+	select {
+	case err := <-errc:
+		if err != nil {
+			return t.markBroken(types.NewCLIConnectionErrorWithCause("failed to write to subprocess stdin", err))
+		}
+		return nil
+	case <-ctx.Done():
+		return t.markBroken(types.NewCLIConnectionErrorWithCause("write to subprocess stdin interrupted", ctx.Err()))
+	}
+}
+
+func (t *SubprocessCLITransport) acquireWrite(ctx context.Context) error {
+	select {
+	case t.writeSem <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return types.NewCLIConnectionErrorWithCause("timed out waiting to write to subprocess stdin", ctx.Err())
+	}
+}
+
+func (t *SubprocessCLITransport) releaseWrite() { <-t.writeSem }
+
+// writerForWrite returns the stdin writer if the transport accepts writes.
+func (t *SubprocessCLITransport) writerForWrite() (*JSONLineWriter, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-
-	if !t.ready {
-		return types.NewCLIConnectionError("transport is not ready for writing")
+	switch {
+	case t.inputEnded:
+		return nil, types.NewCLIConnectionErrorWithCause("cannot write to CLI: stdin was closed", types.ErrTransportClosed)
+	case !t.ready:
+		return nil, types.NewCLIConnectionErrorWithCause("transport is not ready for writing", types.ErrTransportClosed)
+	case t.writer == nil:
+		return nil, types.NewCLIConnectionError("stdin writer not initialized")
 	}
+	return t.writer, nil
+}
 
-	if t.inputEnded {
-		return types.NewCLIConnectionError("cannot write to CLI: stdin was closed by EndInput")
+// markBroken records err as the transport error and stops further writes.
+func (t *SubprocessCLITransport) markBroken(err error) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.ready = false
+	if t.err == nil {
+		t.err = err
 	}
-
-	if t.writer == nil {
-		return types.NewCLIConnectionError("stdin writer not initialized")
-	}
-
-	t.logger.Debug("Sending message to CLI stdin")
-
-	// Write JSON line (includes newline and flush)
-	if err := t.writer.WriteLine(data); err != nil {
-		t.ready = false
-		t.err = types.NewCLIConnectionErrorWithCause("failed to write to subprocess stdin", err)
-		t.logger.Error("Failed to write to CLI stdin: %v", err)
-		return t.err
-	}
-
-	return nil
+	t.logger.Error("CLI stdin unusable: %v", err)
+	return err
 }
 
 // EndInput closes stdin so the CLI sees the end of its input. The process keeps
 // running: it finishes the turn and any background work, then exits on its
 // own, which closes the message channel. Later writes fail. Calling it again,
-// or after Close, does nothing.
+// or after Close, does nothing. It waits (bounded by ctx) for a write in
+// progress to finish, so a line is never cut short.
 func (t *SubprocessCLITransport) EndInput(ctx context.Context) error {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-
-	if t.stdin == nil {
-		return nil
+	if err := t.acquireWrite(ctx); err != nil {
+		return err
 	}
-	t.logger.Debug("Closing CLI stdin (end of input)")
-	err := t.stdin.Close()
+	defer t.releaseWrite()
+	return t.closeStdin()
+}
+
+// closeStdin closes stdin once; later writes fail.
+func (t *SubprocessCLITransport) closeStdin() error {
+	t.mu.Lock()
+	stdin := t.stdin
 	t.stdin = nil
 	t.writer = nil
 	t.inputEnded = true
-	if err != nil {
+	t.mu.Unlock()
+
+	if stdin == nil {
+		return nil
+	}
+	t.logger.Debug("Closing CLI stdin (end of input)")
+	if err := stdin.Close(); err != nil {
 		return types.NewCLIConnectionErrorWithCause("failed to close subprocess stdin", err)
 	}
 	return nil
@@ -713,63 +815,65 @@ func joinStrings(strs []string, sep string) string {
 	return result
 }
 
-// Close terminates the subprocess and cleans up all resources.
-// It attempts to gracefully shut down the subprocess with a timeout.
+// Close ends the CLI process and releases its resources. It closes stdin and
+// gives the CLI up to closeGracePeriod to exit on its own (so it can flush its
+// session transcript), then kills it. ctx cuts the grace period short: if ctx
+// ends first the process is killed and an error is returned. Close never
+// waits for a blocked Write, and calling it again just waits for the process.
 func (t *SubprocessCLITransport) Close(ctx context.Context) error {
 	t.mu.Lock()
-	defer t.mu.Unlock()
-
 	if t.cmd == nil {
+		t.mu.Unlock()
 		return nil // Not connected
+	}
+	t.ready = false
+	cancel := t.cancel
+	t.mu.Unlock()
+
+	first := false
+	t.closeOnce.Do(func() {
+		first = true
+		close(t.closing)
+	})
+	if !first {
+		<-t.exited
+		return nil
 	}
 
 	t.logger.Debug("Closing CLI subprocess...")
-	t.ready = false
+	// Closing stdin also unblocks a Write stuck on a full pipe.
+	_ = t.closeStdin()
 
-	// Cancel the context to stop goroutines
-	if t.cancel != nil {
-		t.cancel()
-		t.cancel = nil
-	}
-
-	// Close stdin to signal end of input
-	if t.stdin != nil {
-		_ = t.stdin.Close()
-		t.stdin = nil
-	}
-
-	// Wait for process to exit (with context timeout)
-	done := make(chan error, 1)
-	go func() {
-		done <- t.cmd.Wait()
-	}()
-
+	timer := time.NewTimer(closeGracePeriod)
+	defer timer.Stop()
+	killed, ctxEnded := false, false
 	select {
+	case <-t.exited:
+	case <-timer.C:
+		killed = true
 	case <-ctx.Done():
-		// Timeout - kill the process
-		if t.cmd.Process != nil {
-			_ = t.cmd.Process.Kill()
-		}
-		<-done // Wait for Wait() to return
-		return types.NewProcessError("subprocess did not exit gracefully, killed")
+		killed, ctxEnded = true, true
+	}
+	// Cancelling the command context kills the process if it is still
+	// running, and stops the reader goroutines.
+	cancel()
+	<-t.exited
 
-	case err := <-done:
-		// Process exited
-		if err != nil {
-			if t.ctx != nil && t.ctx.Err() != nil && isShutdownByCancel(err) {
-				t.logger.Debug("CLI subprocess stopped by close: %v", err)
-				return nil
-			}
-			if exitErr, ok := err.(*exec.ExitError); ok {
-				return types.NewProcessErrorWithCode(
-					"subprocess exited with error",
-					exitErr.ExitCode(),
-				)
-			}
-			return types.NewProcessErrorWithCause("subprocess exited with error", err)
-		}
+	err := t.waitErr
+	switch {
+	case ctxEnded:
+		return types.NewProcessErrorWithCause("subprocess did not exit before the close deadline, killed", ctx.Err())
+	case err == nil:
+		return nil
+	case killed && isShutdownByCancel(err):
+		t.logger.Debug("CLI subprocess killed after the close grace period: %v", err)
 		return nil
 	}
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) {
+		return types.NewProcessErrorWithCode("subprocess exited with error", exitErr.ExitCode())
+	}
+	return types.NewProcessErrorWithCause("subprocess exited with error", err)
 }
 
 // isShutdownByCancel reports whether a Wait error is the expected result of
