@@ -361,6 +361,8 @@ type ClaudeAgentOptions struct {
 	// Session store for transcript persistence
 	SessionStore      SessionStore           `json:"-"`                             // External session store adapter
 	SessionStoreFlush *SessionStoreFlushMode `json:"session_store_flush,omitempty"` // Flush mode: "batched" (default) or "eager"
+	ConfigDir         *string                `json:"config_dir,omitempty"`          // Override CLAUDE_CONFIG_DIR for native CLI sessions
+	SessionID         *string                `json:"session_id,omitempty"`          // Explicit session UUID (--session-id)
 
 	// Debug and diagnostics
 	Verbose bool `json:"-"` // Enable verbose debug logging
@@ -798,5 +800,18 @@ func (o *ClaudeAgentOptions) WithSessionStore(store SessionStore) *ClaudeAgentOp
 // SessionStoreFlushEager for near-real-time delivery.
 func (o *ClaudeAgentOptions) WithSessionStoreFlush(mode SessionStoreFlushMode) *ClaudeAgentOptions {
 	o.SessionStoreFlush = &mode
+	return o
+}
+
+// WithConfigDir sets the Claude Code CLI config directory (CLAUDE_CONFIG_DIR)
+// where native CLI sessions are stored under <dir>/projects/<projectKey>/.
+func (o *ClaudeAgentOptions) WithConfigDir(dir string) *ClaudeAgentOptions {
+	o.ConfigDir = &dir
+	return o
+}
+
+// WithSessionID sets an explicit session UUID (--session-id) for the CLI subprocess.
+func (o *ClaudeAgentOptions) WithSessionID(id string) *ClaudeAgentOptions {
+	o.SessionID = &id
 	return o
 }

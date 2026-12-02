@@ -141,6 +141,13 @@ func (t *SubprocessCLITransport) Connect(ctx context.Context) error {
 		t.logger.Debug("Enabling file checkpointing via environment variable")
 	}
 
+	// Set CLAUDE_CONFIG_DIR when ConfigDir or a native FileSessionStore is configured.
+	// Custom t.env entries appended below can still override this if explicitly set.
+	if configDir := EffectiveConfigDir(t.options); configDir != "" {
+		t.cmd.Env = append(t.cmd.Env, fmt.Sprintf("CLAUDE_CONFIG_DIR=%s", configDir))
+		t.logger.Debug("Setting CLAUDE_CONFIG_DIR environment variable: %s", configDir)
+	}
+
 	// Add custom environment variables (these can override the above if needed)
 	for key, value := range t.env {
 		t.cmd.Env = append(t.cmd.Env, fmt.Sprintf("%s=%s", key, value))
@@ -351,6 +358,23 @@ func (t *SubprocessCLITransport) envHas(key string) bool {
 	return false
 }
 
+// EffectiveConfigDir resolves the Claude Code CLI config directory from options.
+// Explicit options.ConfigDir takes precedence; otherwise, if options.SessionStore
+// implements types.SessionConfigDirProvider (e.g. *types.FileSessionStore), its
+// ConfigDir() is returned.
+func EffectiveConfigDir(opts *types.ClaudeAgentOptions) string {
+	if opts == nil {
+		return ""
+	}
+	if opts.ConfigDir != nil && *opts.ConfigDir != "" {
+		return *opts.ConfigDir
+	}
+	if provider, ok := opts.SessionStore.(types.SessionConfigDirProvider); ok {
+		return provider.ConfigDir()
+	}
+	return ""
+}
+
 // ReadMessages returns a channel of incoming messages from the subprocess.
 // The channel is closed when the subprocess exits or an error occurs.
 func (t *SubprocessCLITransport) ReadMessages(ctx context.Context) <-chan types.Message {
@@ -418,10 +442,29 @@ func (t *SubprocessCLITransport) buildCommandArgs() []string {
 		t.logger.Debug("Resuming Claude CLI conversation with session ID: %s", t.resumeSessionID)
 	}
 
+	// Add --session-id flag if an explicit session ID is configured. The CLI
+	// only accepts --session-id together with --resume when the session is
+	// forked, so a resumed session without --fork-session skips it.
+	if t.options != nil && t.options.SessionID != nil && *t.options.SessionID != "" {
+		if t.resumeSessionID == "" || t.options.ForkSession {
+			args = append(args, "--session-id", *t.options.SessionID)
+			t.logger.Debug("Setting explicit session ID: %s", *t.options.SessionID)
+		} else {
+			t.logger.Warning("Ignoring SessionID while resuming a session without ForkSession: the CLI rejects --session-id with --resume unless --fork-session is set")
+		}
+	}
+
 	// Add --fork-session flag if forking a resumed session
 	if t.options != nil && t.options.ForkSession {
 		args = append(args, "--fork-session")
 		t.logger.Debug("Forking resumed session to new session ID")
+	}
+
+	// Ask the CLI to emit transcript_mirror frames when the caller mirrors
+	// transcripts into an external SessionStore.
+	if NeedsSessionMirror(t.options) {
+		args = append(args, "--session-mirror")
+		t.logger.Debug("Enabling transcript_mirror frames")
 	}
 
 	// Add permission bypass flags if enabled
