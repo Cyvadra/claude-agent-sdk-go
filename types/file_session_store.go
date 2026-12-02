@@ -164,7 +164,7 @@ func (s *FileSessionStore) Append(key SessionKey, entries []SessionStoreEntry) e
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		return fmt.Errorf("creating session directory: %w", err)
 	}
 
@@ -193,7 +193,7 @@ func (s *FileSessionStore) Append(key SessionKey, entries []SessionStoreEntry) e
 		return nil
 	}
 
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600) // #nosec G304 -- path is validated by sessionFilePath under baseDir
 	if err != nil {
 		return fmt.Errorf("opening session file: %w", err)
 	}
@@ -302,7 +302,7 @@ func (s *FileSessionStore) LoadSessionInfo(key SessionKey) ([]SessionStoreEntry,
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	f, err := os.Open(path)
+	f, err := os.Open(path) // #nosec G304 -- path is validated by sessionFilePath under baseDir
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
@@ -372,7 +372,7 @@ func appendJSONLLine(entries *[]SessionStoreEntry, line []byte) {
 // readJSONLFile reads JSONL entries using bufio.Reader (no 64 KiB line limit),
 // skipping blank lines and tolerating malformed/partial lines.
 func readJSONLFile(path string) ([]SessionStoreEntry, error) {
-	f, err := os.Open(path)
+	f, err := os.Open(path) // #nosec G304 -- path is validated by sessionFilePath under baseDir
 	if err != nil {
 		return nil, err
 	}
