@@ -126,7 +126,7 @@ func Query(ctx context.Context, prompt string, options *types.ClaudeAgentOptions
 			_ = transportInst.Close(ctx)
 		}()
 
-		messagesChan := queryHandler.GetMessages(ctx)
+		messagesChan := queryHandler.Messages()
 
 		for {
 			select {

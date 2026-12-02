@@ -281,8 +281,9 @@ func (q *Query) Stop(ctx context.Context) error {
 	return nil
 }
 
-// GetMessages returns a channel for consuming normal (non-control) messages.
-func (q *Query) GetMessages(ctx context.Context) <-chan types.Message {
+// Messages returns the channel of normal (non-control) messages. It is closed
+// when the message loop ends.
+func (q *Query) Messages() <-chan types.Message {
 	return q.messagesChan
 }
 

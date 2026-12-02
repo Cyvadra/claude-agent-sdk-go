@@ -12,6 +12,7 @@ import (
 type Transport interface {
 	// Connect establishes connection to Claude Code CLI subprocess.
 	// For subprocess transports, this starts the process and prepares stdin/stdout/stderr pipes.
+	// ctx bounds startup only; the connection lives until Close.
 	Connect(ctx context.Context) error
 
 	// Close terminates subprocess and cleans up resources.

@@ -304,7 +304,7 @@ func TestRouteMessageHidesHostOnlyFrames(t *testing.T) {
 	transport.sendMessage(&types.AssistantMessage{Type: "assistant"})
 
 	select {
-	case msg := <-q.GetMessages(context.Background()):
+	case msg := <-q.Messages():
 		if _, ok := msg.(*types.AssistantMessage); !ok {
 			t.Fatalf("first delivered message = %T, want *types.AssistantMessage", msg)
 		}

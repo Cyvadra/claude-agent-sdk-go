@@ -674,7 +674,7 @@ func TestMessageRouting(t *testing.T) {
 	transport.sendMessage(userMsg)
 
 	// Receive from messages channel
-	messages := query.GetMessages(ctx)
+	messages := query.Messages()
 
 	select {
 	case msg := <-messages:
@@ -724,7 +724,7 @@ func TestControlMessageFiltering(t *testing.T) {
 	transport.sendMessage(userMsg)
 
 	// Should only receive the user message
-	messages := query.GetMessages(ctx)
+	messages := query.Messages()
 
 	select {
 	case msg := <-messages:

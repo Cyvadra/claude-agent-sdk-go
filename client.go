@@ -2,7 +2,6 @@ package claude
 
 import (
 	"context"
-	"errors"
 	"sync"
 
 	"github.com/schlunsen/claude-agent-sdk-go/internal"
@@ -63,19 +62,39 @@ import (
 //
 // Thread Safety:
 //
-// Client is not thread-safe. All methods should be called from the same goroutine,
-// or you must provide your own synchronization.
+// Client is safe for concurrent use: control methods such as Interrupt or
+// SetModel may be called from another goroutine while a response is being
+// received. Only one ReceiveResponse stream may be active at a time.
+//
+// Lifetime:
+//
+// The ctx given to NewClient bounds the whole session: cancelling it ends the
+// CLI process. The ctx given to Connect only bounds connection setup, so a
+// timeout there does not limit how long the session lives.
 type Client struct {
 	options   *types.ClaudeAgentOptions
 	transport transport.Transport
-	query     *internal.Query
 	logger    *log.Logger
 
 	mu        sync.Mutex
-	connected bool
-	ctx       context.Context
-	cancel    context.CancelFunc
+	state     clientState
+	query     *internal.Query
+	receiving bool // a ReceiveResponse stream is active
+
+	// ctx is the session lifetime; Close cancels it.
+	ctx    context.Context
+	cancel context.CancelFunc
 }
+
+// clientState is the lifecycle state of a Client.
+type clientState int
+
+const (
+	stateNew clientState = iota
+	stateConnecting
+	stateConnected
+	stateClosed
+)
 
 // NewClient creates a new interactive client with the given options.
 //
@@ -125,66 +144,117 @@ func NewClient(ctx context.Context, options *types.ClaudeAgentOptions) (*Client,
 //	}
 func (c *Client) Connect(ctx context.Context) error {
 	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	if c.connected {
+	switch c.state {
+	case stateClosed:
+		c.mu.Unlock()
+		return types.NewCLIConnectionErrorWithCause("cannot connect", types.ErrClientClosed)
+	case stateConnecting, stateConnected:
+		c.mu.Unlock()
 		return types.NewControlProtocolError("client already connected")
 	}
+	c.state = stateConnecting
+	c.mu.Unlock()
 
-	c.logger.Info("Connecting to Claude CLI...")
+	// Setup is bounded by the caller's ctx and aborted by Close.
+	startCtx, stopStart := context.WithCancel(ctx)
+	defer stopStart()
+	stopAfter := context.AfterFunc(c.ctx, stopStart)
+	defer stopAfter()
 
-	// Connect transport
-	if err := c.transport.Connect(ctx); err != nil {
-		c.logger.Error("Failed to connect transport: %v", err)
-		return types.NewCLIConnectionErrorWithCause("failed to connect to Claude CLI", err)
-	}
-	c.logger.Debug("Transport connected successfully")
-
-	// Wait briefly and check for immediate errors (like session not found)
-	// This gives the stderr reader time to detect and report early errors
-	select {
-	case <-c.ctx.Done():
-		_ = c.transport.Close(ctx)
-		return ctx.Err()
-	default:
-		// Check if transport reported an error (e.g., session not found)
-		if err := c.transport.GetError(); err != nil {
-			c.logger.Error("Transport error detected during connection: %v", err)
-			_ = c.transport.Close(ctx)
-			return err
+	q, err := c.start(startCtx)
+	if err != nil {
+		c.mu.Lock()
+		c.state = stateClosed
+		c.mu.Unlock()
+		c.cancel()
+		if c.ctx.Err() != nil && ctx.Err() == nil {
+			// Close (or the NewClient ctx) interrupted the connect.
+			return types.NewCLIConnectionErrorWithCause("connect aborted", types.ErrClientClosed)
 		}
-	}
-
-	// Create query handler in streaming mode
-	c.query = internal.NewQuery(ctx, c.transport, c.options, c.logger, true)
-	c.logger.Debug("Query handler created")
-
-	// Start message processing
-	if err := c.query.Start(ctx); err != nil {
-		c.logger.Error("Failed to start message processing: %v", err)
-		_ = c.transport.Close(ctx)
 		return err
 	}
-	c.logger.Debug("Message processing started")
 
-	// Initialize control protocol
-	if _, err := c.query.Initialize(ctx); err != nil {
-		if errors.Is(ctx.Err(), context.Canceled) {
-			// The caller cancelled the connect (for example the session was
-			// closed or interrupted while starting) — expected, not a failure.
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.state != stateConnecting {
+		// Close ran while we were starting; it could not see the query yet.
+		c.shutdown(ctx, q)
+		return types.NewCLIConnectionErrorWithCause("connect aborted", types.ErrClientClosed)
+	}
+	c.query = q
+	c.state = stateConnected
+	c.logger.Info("Successfully connected to Claude")
+	return nil
+}
+
+// start launches the CLI and runs the control protocol handshake. On failure
+// everything it started is torn down again.
+func (c *Client) start(ctx context.Context) (*internal.Query, error) {
+	c.logger.Info("Connecting to Claude CLI...")
+
+	if err := c.transport.Connect(ctx); err != nil {
+		c.logger.Error("Failed to connect transport: %v", err)
+		return nil, types.NewCLIConnectionErrorWithCause("failed to connect to Claude CLI", err)
+	}
+
+	// The stderr reader may already have seen a fatal startup error (for
+	// example an unknown --resume session).
+	if err := c.transport.GetError(); err != nil {
+		c.logger.Error("Transport error detected during connection: %v", err)
+		_ = c.transport.Close(ctx)
+		return nil, err
+	}
+
+	// The query lives as long as the client, not as long as this call.
+	q := internal.NewQuery(c.ctx, c.transport, c.options, c.logger, true)
+	if err := q.Start(ctx); err != nil {
+		c.logger.Error("Failed to start message processing: %v", err)
+		c.shutdown(ctx, q)
+		return nil, err
+	}
+
+	if _, err := q.Initialize(ctx); err != nil {
+		if ctx.Err() != nil {
 			c.logger.Info("Connection cancelled during control protocol initialization")
 		} else {
 			c.logger.Error("Failed to initialize control protocol: %v", err)
 		}
-		_ = c.query.Stop(ctx)
-		_ = c.transport.Close(ctx)
-		return types.NewControlProtocolErrorWithCause("failed to initialize control protocol", err)
+		c.shutdown(ctx, q)
+		return nil, types.NewControlProtocolErrorWithCause("failed to initialize control protocol", err)
 	}
-	c.logger.Debug("Control protocol initialized")
+	return q, nil
+}
 
-	c.connected = true
-	c.logger.Info("Successfully connected to Claude")
-	return nil
+// shutdown stops q (if any) and closes the transport, returning the first error.
+func (c *Client) shutdown(ctx context.Context, q *internal.Query) error {
+	var first error
+	if q != nil {
+		if err := q.Stop(ctx); err != nil {
+			c.logger.Warning("Error stopping query handler: %v", err)
+			first = err
+		}
+	}
+	if err := c.transport.Close(ctx); err != nil {
+		c.logger.Warning("Error closing transport: %v", err)
+		if first == nil {
+			first = err
+		}
+	}
+	return first
+}
+
+// activeQuery returns the query of a connected client.
+func (c *Client) activeQuery() (*internal.Query, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	switch c.state {
+	case stateConnected:
+		return c.query, nil
+	case stateClosed:
+		return nil, types.NewCLIConnectionErrorWithCause("client unavailable", types.ErrClientClosed)
+	default:
+		return nil, types.NewCLIConnectionErrorWithCause("client unavailable", types.ErrNotConnected)
+	}
 }
 
 // Query sends a prompt to Claude in the current session.
@@ -264,13 +334,9 @@ func (c *Client) QueryWithContent(ctx context.Context, content interface{}) erro
 
 // send writes one user turn with the given content to the CLI.
 func (c *Client) send(ctx context.Context, content interface{}) error {
-	c.mu.Lock()
-	if !c.connected {
-		c.mu.Unlock()
-		return types.NewCLIConnectionError("not connected - call Connect() first")
+	if _, err := c.activeQuery(); err != nil {
+		return err
 	}
-	c.mu.Unlock()
-
 	data, err := internal.EncodeUserMessage(content, "", c.options.VerbatimPrompts)
 	if err != nil {
 		return err
@@ -311,16 +377,29 @@ func (c *Client) send(ctx context.Context, content interface{}) error {
 func (c *Client) ReceiveResponse(ctx context.Context) <-chan types.Message {
 	outputChan := make(chan types.Message, 10)
 
+	q, err := c.activeQuery()
+	if err != nil {
+		close(outputChan)
+		return outputChan
+	}
+	c.mu.Lock()
+	if c.receiving {
+		c.mu.Unlock()
+		c.logger.Warning("ReceiveResponse called while another response stream is active; returning a closed channel")
+		close(outputChan)
+		return outputChan
+	}
+	c.receiving = true
+	c.mu.Unlock()
+
+	messagesChan := q.Messages()
 	go func() {
 		defer close(outputChan)
-
-		c.mu.Lock()
-		if !c.connected || c.query == nil {
+		defer func() {
+			c.mu.Lock()
+			c.receiving = false
 			c.mu.Unlock()
-			return
-		}
-		messagesChan := c.query.GetMessages(ctx)
-		c.mu.Unlock()
+		}()
 
 		for {
 			select {
@@ -328,18 +407,14 @@ func (c *Client) ReceiveResponse(ctx context.Context) <-chan types.Message {
 				return
 			case msg, ok := <-messagesChan:
 				if !ok {
-					// Messages channel closed
 					return
 				}
-
-				// Forward message to output
 				select {
 				case outputChan <- msg:
-					// Check if this is a result message (end of response)
-					if _, isResult := msg.(*types.ResultMessage); isResult {
-						return
-					}
 				case <-ctx.Done():
+					return
+				}
+				if _, isResult := msg.(*types.ResultMessage); isResult {
 					return
 				}
 			}
@@ -364,120 +439,105 @@ func (c *Client) ReceiveResponse(ctx context.Context) <-chan types.Message {
 // Returns an error if cleanup fails, but the client is marked as disconnected regardless.
 func (c *Client) Close(ctx context.Context) error {
 	c.mu.Lock()
-	defer c.mu.Unlock()
+	prev := c.state
+	q := c.query
+	c.state = stateClosed
+	c.query = nil
+	c.mu.Unlock()
 
-	if !c.connected {
+	// Cancelling the lifetime ctx also aborts a Connect in progress, which
+	// then cleans up after itself.
+	c.cancel()
+
+	if prev != stateConnected {
 		return nil
 	}
 
 	c.logger.Info("Closing Claude connection...")
-
-	var errs []error
-
-	// Stop query handler
-	if c.query != nil {
-		if err := c.query.Stop(ctx); err != nil {
-			c.logger.Warning("Error stopping query handler: %v", err)
-			errs = append(errs, err)
-		}
-		c.query = nil
-	}
-
-	// Close transport
-	if c.transport != nil {
-		if err := c.transport.Close(ctx); err != nil {
-			c.logger.Warning("Error closing transport: %v", err)
-			errs = append(errs, err)
-		}
-	}
-
-	// Cancel context
-	if c.cancel != nil {
-		c.cancel()
-		c.cancel = nil
-	}
-
-	c.connected = false
+	err := c.shutdown(ctx, q)
 	c.logger.Debug("Connection closed")
-
-	// Return first error if any
-	if len(errs) > 0 {
-		return errs[0]
-	}
-
-	return nil
+	return err
 }
 
 // SetModel changes the AI model during the conversation.
 func (c *Client) SetModel(ctx context.Context, model string) error {
-	if c.query == nil {
-		return types.NewControlProtocolError("client not connected")
+	q, err := c.activeQuery()
+	if err != nil {
+		return err
 	}
-	return c.query.SetModel(ctx, model)
+	return q.SetModel(ctx, model)
 }
 
 // Interrupt sends an interrupt signal to stop current processing.
 func (c *Client) Interrupt(ctx context.Context) error {
-	if c.query == nil {
-		return types.NewControlProtocolError("client not connected")
+	q, err := c.activeQuery()
+	if err != nil {
+		return err
 	}
-	return c.query.Interrupt(ctx)
+	return q.Interrupt(ctx)
 }
 
 // SetPermissionMode changes the permission mode during a conversation.
 func (c *Client) SetPermissionMode(ctx context.Context, mode types.PermissionMode) error {
-	if c.query == nil {
-		return types.NewControlProtocolError("client not connected")
+	q, err := c.activeQuery()
+	if err != nil {
+		return err
 	}
-	return c.query.SetPermissionMode(ctx, mode)
+	return q.SetPermissionMode(ctx, mode)
 }
 
 // StopTask stops a running task by its ID.
 func (c *Client) StopTask(ctx context.Context, taskID string) error {
-	if c.query == nil {
-		return types.NewControlProtocolError("client not connected")
+	q, err := c.activeQuery()
+	if err != nil {
+		return err
 	}
-	return c.query.StopTask(ctx, taskID)
+	return q.StopTask(ctx, taskID)
 }
 
 // RewindFiles rewinds tracked files to the state at a specific user message.
 func (c *Client) RewindFiles(ctx context.Context, userMessageID string) error {
-	if c.query == nil {
-		return types.NewControlProtocolError("client not connected")
+	q, err := c.activeQuery()
+	if err != nil {
+		return err
 	}
-	return c.query.RewindFiles(ctx, userMessageID)
+	return q.RewindFiles(ctx, userMessageID)
 }
 
 // ReconnectMcpServer reconnects a disconnected or failed MCP server.
 func (c *Client) ReconnectMcpServer(ctx context.Context, serverName string) error {
-	if c.query == nil {
-		return types.NewControlProtocolError("client not connected")
+	q, err := c.activeQuery()
+	if err != nil {
+		return err
 	}
-	return c.query.ReconnectMcpServer(ctx, serverName)
+	return q.ReconnectMcpServer(ctx, serverName)
 }
 
 // ToggleMcpServer enables or disables an MCP server at runtime.
 func (c *Client) ToggleMcpServer(ctx context.Context, serverName string, enabled bool) error {
-	if c.query == nil {
-		return types.NewControlProtocolError("client not connected")
+	q, err := c.activeQuery()
+	if err != nil {
+		return err
 	}
-	return c.query.ToggleMcpServer(ctx, serverName, enabled)
+	return q.ToggleMcpServer(ctx, serverName, enabled)
 }
 
 // GetMcpStatus queries the current MCP server connection status.
 func (c *Client) GetMcpStatus(ctx context.Context) (map[string]interface{}, error) {
-	if c.query == nil {
-		return nil, types.NewControlProtocolError("client not connected")
+	q, err := c.activeQuery()
+	if err != nil {
+		return nil, err
 	}
-	return c.query.GetMcpStatus(ctx)
+	return q.GetMcpStatus(ctx)
 }
 
 // GetServerInfo retrieves server initialization info.
 func (c *Client) GetServerInfo(ctx context.Context) (map[string]interface{}, error) {
-	if c.query == nil {
-		return nil, types.NewControlProtocolError("client not connected")
+	q, err := c.activeQuery()
+	if err != nil {
+		return nil, err
 	}
-	return c.query.GetServerInfo(ctx)
+	return q.GetServerInfo(ctx)
 }
 
 // GetContextUsage queries the current context window usage by category.
@@ -507,10 +567,11 @@ func (c *Client) GetServerInfo(ctx context.Context) (map[string]interface{}, err
 //	    }
 //	}
 func (c *Client) GetContextUsage(ctx context.Context) (*types.ContextUsageResponse, error) {
-	if c.query == nil {
-		return nil, types.NewControlProtocolError("client not connected")
+	q, err := c.activeQuery()
+	if err != nil {
+		return nil, err
 	}
-	return c.query.GetContextUsage(ctx)
+	return q.GetContextUsage(ctx)
 }
 
 // IsConnected returns true if the client is currently connected to Claude.
@@ -520,5 +581,5 @@ func (c *Client) GetContextUsage(ctx context.Context) (*types.ContextUsageRespon
 func (c *Client) IsConnected() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.connected
+	return c.state == stateConnected
 }

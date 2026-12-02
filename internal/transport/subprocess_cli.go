@@ -77,7 +77,8 @@ func NewSubprocessCLITransport(cliPath, cwd string, env map[string]string, logge
 }
 
 // Connect starts the Claude Code CLI subprocess and establishes communication pipes.
-// It launches the subprocess with "agent --stdio" arguments and sets up the environment.
+// ctx bounds startup only: cancelling it afterwards does not stop the process.
+// Use Close to end the process.
 func (t *SubprocessCLITransport) Connect(ctx context.Context) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -88,8 +89,22 @@ func (t *SubprocessCLITransport) Connect(ctx context.Context) error {
 
 	t.logger.Debug("Starting Claude CLI subprocess: %s", t.cliPath)
 
-	// Create cancellable context
-	t.ctx, t.cancel = context.WithCancel(ctx)
+	if err := ctx.Err(); err != nil {
+		return types.NewCLIConnectionErrorWithCause("connect cancelled before start", err)
+	}
+
+	// ctx only bounds startup. The process lives until Close (or until the CLI
+	// exits on its own), so its context drops ctx's cancellation and deadline
+	// while keeping its values.
+	t.ctx, t.cancel = context.WithCancel(context.WithoutCancel(ctx))
+	started := false
+	defer func() {
+		if !started {
+			t.cancel()
+			t.cmd, t.ctx, t.cancel = nil, nil, nil
+			t.stdin, t.stdout, t.stderr = nil, nil, nil
+		}
+	}()
 
 	// Build command arguments
 	args := t.buildCommandArgs()
@@ -187,6 +202,7 @@ func (t *SubprocessCLITransport) Connect(ctx context.Context) error {
 		return types.NewCLIConnectionErrorWithCause("failed to start subprocess", err)
 	}
 	t.logger.Debug("CLI subprocess started successfully (PID: %d)", t.cmd.Process.Pid)
+	started = true
 
 	// Create JSON line writer for stdin
 	t.writer = NewJSONLineWriter(t.stdin)
