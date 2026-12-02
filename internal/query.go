@@ -55,6 +55,9 @@ type Query struct {
 
 	// run tracks when the CLI is done with the run, so stdin can be closed.
 	run *runTracker
+
+	// mirror buffers and flushes transcript_mirror frames to an external SessionStore.
+	mirror *sessionMirror
 }
 
 // responseResult wraps the response or error from a control request.
@@ -64,11 +67,11 @@ type responseResult struct {
 }
 
 // NewQuery creates a new Query handler.
-func NewQuery(ctx context.Context, transport transport.Transport, opts *types.ClaudeAgentOptions, logger *log.Logger, isStreamingMode bool) *Query {
+func NewQuery(ctx context.Context, tr transport.Transport, opts *types.ClaudeAgentOptions, logger *log.Logger, isStreamingMode bool) *Query {
 	queryCtx, cancel := context.WithCancel(ctx)
 
 	q := &Query{
-		transport:       transport,
+		transport:       tr,
 		ctx:             queryCtx,
 		cancel:          cancel,
 		logger:          logger,
@@ -88,6 +91,13 @@ func NewQuery(ctx context.Context, transport transport.Transport, opts *types.Cl
 		q.agents = opts.Agents
 		q.excludeDynamicSections = presetExcludeDynamicSections(opts.SystemPrompt)
 		optionsEnv = opts.Env
+
+		// Wire external SessionStore mirroring unless the store is already the
+		// subprocess's native CLAUDE_CONFIG_DIR (which the CLI writes directly).
+		// The same decision drives the transport's --session-mirror flag.
+		if transport.NeedsSessionMirror(opts) {
+			q.mirror = newSessionMirror(opts.SessionStore, opts.SessionStoreFlush, q.emitMirrorError)
+		}
 	}
 	q.run = newRunTracker(q.canUseTool != nil || len(q.hooks) > 0, RunEndCeiling(optionsEnv))
 
@@ -302,6 +312,9 @@ func (q *Query) messageLoop() {
 	// CLI was gone. routeMessage, the channel's only sender, runs on this
 	// goroutine, so nothing can send after the close.
 	defer q.closeMessages()
+	// Flush any buffered session store entries before closing messagesChan so
+	// mirror errors can still be delivered to the consumer.
+	defer q.flushMirror()
 	// Nothing can wait on the run once the reader is gone.
 	defer q.run.finish()
 
@@ -358,6 +371,25 @@ func (q *Query) routeMessage(msg types.Message) error {
 		return types.NewControlProtocolError("invalid control_request message type")
 	}
 
+	// Intercept transcript_mirror frames for external SessionStore persistence.
+	// The CLI sends them as system messages with subtype "transcript_mirror".
+	if sysMsg, ok := msg.(*types.SystemMessage); ok &&
+		sysMsg.Type == "system" && sysMsg.Subtype == "transcript_mirror" {
+		if q.mirror != nil {
+			if key, entries, valid := parseTranscriptMirrorFrame(sysMsg); valid {
+				q.mirror.Enqueue(key, entries)
+			} else {
+				q.logger.Debug("Dropping transcript_mirror frame without a resolvable session key")
+			}
+		}
+		return nil
+	}
+
+	// Flush batched session store entries at turn boundaries
+	if _, isResult := msg.(*types.ResultMessage); isResult && q.mirror != nil {
+		q.mirror.Flush()
+	}
+
 	// Regular message - track the run, then send to consumer
 	if q.run.observe(msg) {
 		return nil
@@ -368,6 +400,26 @@ func (q *Query) routeMessage(msg types.Message) error {
 	case <-q.ctx.Done():
 		return q.ctx.Err()
 	}
+}
+
+// flushMirror stops the mirror and flushes any buffered session store entries.
+func (q *Query) flushMirror() {
+	if q.mirror != nil {
+		q.mirror.Close()
+	}
+}
+
+// emitMirrorError delivers a MirrorErrorMessage to the consumer channel.
+// The send never blocks: this runs on the reader goroutine and from the
+// deferred shutdown flush, so waiting for a consumer would stall the loop
+// when the caller has already stopped reading.
+func (q *Query) emitMirrorError(errMsg *types.MirrorErrorMessage) {
+	select {
+	case q.messagesChan <- errMsg:
+		return
+	default:
+	}
+	q.logger.Warning("Dropping mirror error, message channel full: %s", errMsg.Error)
 }
 
 // handleControlResponse handles a control response message.

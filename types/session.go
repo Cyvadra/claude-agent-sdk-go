@@ -120,6 +120,21 @@ type SessionStore interface {
 	ListSubkeys(key SessionListSubkeysKey) ([]string, error)
 }
 
+// SessionConfigDirProvider is an optional interface implemented by SessionStore
+// adapters that read/write Claude Code CLI's native session directory layout
+// (<configDir>/projects/<projectKey>/<sessionID>.jsonl).
+type SessionConfigDirProvider interface {
+	ConfigDir() string
+}
+
+// SessionInfoLoader is an optional interface implemented by SessionStore
+// adapters that can return only the entries needed to enrich session metadata
+// (custom title, tag, summary, first prompt, git branch, cwd, created time)
+// without reading the whole transcript. ListSessions prefers it when present.
+type SessionInfoLoader interface {
+	LoadSessionInfo(key SessionKey) ([]SessionStoreEntry, error)
+}
+
 // InMemorySessionStore is an in-memory SessionStore implementation for testing and development.
 // It implements all SessionStore methods and provides test helper methods.
 //
@@ -129,6 +144,7 @@ type InMemorySessionStore struct {
 	store     map[string][]SessionStoreEntry // composite key -> entries
 	mtimes    map[string]int64               // composite key -> mtime
 	summaries map[string]SessionSummaryEntry // "project_key:session_id" -> summary
+	seen      map[string]map[string]struct{} // composite key -> uuids already stored
 }
 
 // NewInMemorySessionStore creates a new InMemorySessionStore.
@@ -137,6 +153,7 @@ func NewInMemorySessionStore() *InMemorySessionStore {
 		store:     make(map[string][]SessionStoreEntry),
 		mtimes:    make(map[string]int64),
 		summaries: make(map[string]SessionSummaryEntry),
+		seen:      make(map[string]map[string]struct{}),
 	}
 }
 
@@ -155,12 +172,38 @@ func summaryKey(projectKey, sessionID string) string {
 }
 
 // Append mirrors a batch of transcript entries to the in-memory store.
+// Entries with a non-empty "uuid" string that already exists for this key are skipped.
 func (s *InMemorySessionStore) Append(key SessionKey, entries []SessionStoreEntry) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	ck := compositeKey(key)
-	s.store[ck] = append(s.store[ck], entries...)
+	existing := s.store[ck]
+
+	// Duplicate detection uses a per-key uuid set kept alongside the entries,
+	// so Append stays O(batch) instead of rescanning the whole session.
+	seen := s.seen[ck]
+	if seen == nil {
+		seen = make(map[string]struct{}, len(existing))
+		for _, e := range existing {
+			if uuid, ok := e["uuid"].(string); ok && uuid != "" {
+				seen[uuid] = struct{}{}
+			}
+		}
+		s.seen[ck] = seen
+	}
+
+	for _, e := range entries {
+		if uuid, ok := e["uuid"].(string); ok && uuid != "" {
+			if _, dup := seen[uuid]; dup {
+				continue
+			}
+			seen[uuid] = struct{}{}
+		}
+		existing = append(existing, e)
+	}
+
+	s.store[ck] = existing
 	s.mtimes[ck] = time.Now().UnixMilli()
 	return nil
 }
@@ -251,6 +294,7 @@ func (s *InMemorySessionStore) Delete(key SessionKey) error {
 	ck := compositeKey(key)
 	delete(s.store, ck)
 	delete(s.mtimes, ck)
+	delete(s.seen, ck)
 
 	// Cascade: delete all subkeys
 	prefix := key.ProjectKey + ":" + key.SessionID + ":"
@@ -258,6 +302,7 @@ func (s *InMemorySessionStore) Delete(key SessionKey) error {
 		if len(k) >= len(prefix) && k[:len(prefix)] == prefix {
 			delete(s.store, k)
 			delete(s.mtimes, k)
+			delete(s.seen, k)
 		}
 	}
 
