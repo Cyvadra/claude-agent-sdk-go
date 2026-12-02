@@ -197,7 +197,7 @@ func (s *FileSessionStore) Append(key SessionKey, entries []SessionStoreEntry) e
 	if err != nil {
 		return fmt.Errorf("opening session file: %w", err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 
 	if _, err := f.Write(buf.Bytes()); err != nil {
 		return fmt.Errorf("writing session entries: %w", err)
@@ -309,7 +309,7 @@ func (s *FileSessionStore) LoadSessionInfo(key SessionKey) ([]SessionStoreEntry,
 	if err != nil {
 		return nil, fmt.Errorf("loading session file: %w", err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 
 	info, err := f.Stat()
 	if err != nil {
@@ -376,7 +376,7 @@ func readJSONLFile(path string) ([]SessionStoreEntry, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 
 	reader := bufio.NewReader(f)
 	var entries []SessionStoreEntry
