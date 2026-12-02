@@ -50,7 +50,7 @@ func TestNewClient_ConflictingPermissionOptions(t *testing.T) {
 	ctx := context.Background()
 
 	// Create a dummy callback
-	canUseTool := func(ctx context.Context, toolName string, input map[string]interface{}, permCtx types.ToolPermissionContext) (interface{}, error) {
+	canUseTool := func(ctx context.Context, toolName string, input map[string]interface{}, permCtx types.ToolPermissionContext) (types.PermissionResult, error) {
 		return types.PermissionResultAllow{Behavior: "allow"}, nil
 	}
 

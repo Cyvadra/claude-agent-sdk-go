@@ -238,11 +238,15 @@ type McpSdkServerConfig struct {
 
 // CanUseToolFunc is a callback function for tool permission requests.
 // It receives the tool name, input parameters, and context, and returns a permission result.
-type CanUseToolFunc func(ctx context.Context, toolName string, input map[string]interface{}, permCtx ToolPermissionContext) (interface{}, error)
+// Return PermissionResultAllow or PermissionResultDeny. ctx is cancelled when
+// the session ends.
+type CanUseToolFunc func(ctx context.Context, toolName string, input map[string]interface{}, permCtx ToolPermissionContext) (PermissionResult, error)
 
 // HookCallbackFunc is a callback function for hook events.
-// It receives the hook input, optional tool use ID, and context, and returns hook output.
-type HookCallbackFunc func(ctx context.Context, input interface{}, toolUseID *string, hookCtx HookContext) (interface{}, error)
+// It receives the hook input (the decoded JSON object the CLI sent), the tool
+// use ID for tool events, and context, and returns a SyncHookJSONOutput,
+// an AsyncHookJSONOutput, or nil. ctx is cancelled when the session ends.
+type HookCallbackFunc func(ctx context.Context, input map[string]interface{}, toolUseID *string, hookCtx HookContext) (HookOutput, error)
 
 // HookMatcher represents a hook matcher configuration.
 type HookMatcher struct {

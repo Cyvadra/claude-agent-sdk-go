@@ -146,14 +146,15 @@ func Hook(opts ...Option) types.HookMatcher {
 }
 
 // passthrough is the canonical "do nothing" hook response.
-func passthrough() map[string]interface{} {
-	return map[string]interface{}{"continue": true}
+func passthrough() types.HookOutput {
+	cont := true
+	return types.SyncHookJSONOutput{Continue: &cont}
 }
 
 // callback implements the PreToolUse hook. It never errors on malformed
 // input; instead it returns a pass-through response so a misbehaving hook
 // cannot break tool execution.
-func (c *config) callback(_ context.Context, input interface{}, _ *string, _ types.HookContext) (interface{}, error) {
+func (c *config) callback(_ context.Context, input map[string]interface{}, _ *string, _ types.HookContext) (types.HookOutput, error) {
 	if c.onlyIfInstalled && !c.isInstalled() {
 		return passthrough(), nil
 	}
@@ -180,11 +181,11 @@ func (c *config) callback(_ context.Context, input interface{}, _ *string, _ typ
 	newInput["command"] = rewritten
 
 	decision := "allow"
-	return map[string]interface{}{
-		"hookSpecificOutput": map[string]interface{}{
-			"hookEventName":      "PreToolUse",
-			"permissionDecision": decision,
-			"updatedInput":       newInput,
+	return types.SyncHookJSONOutput{
+		HookSpecificOutput: &types.PreToolUseHookSpecificOutput{
+			HookEventName:      "PreToolUse",
+			PermissionDecision: &decision,
+			UpdatedInput:       &newInput,
 		},
 	}, nil
 }

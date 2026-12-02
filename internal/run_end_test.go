@@ -37,7 +37,7 @@ func startRunQuery(t *testing.T, ceiling string) (*Query, *mockTransport) {
 	ctx := context.Background()
 	transport := newMockTransport()
 	opts := types.NewClaudeAgentOptions()
-	opts.CanUseTool = func(context.Context, string, map[string]interface{}, types.ToolPermissionContext) (interface{}, error) {
+	opts.CanUseTool = func(context.Context, string, map[string]interface{}, types.ToolPermissionContext) (types.PermissionResult, error) {
 		return nil, nil
 	}
 	opts.Env = map[string]string{runEndCeilingEnv: ceiling}

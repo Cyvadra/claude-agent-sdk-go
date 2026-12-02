@@ -134,7 +134,7 @@ func (t *SubprocessCLITransport) Connect(ctx context.Context) error {
 	args := t.buildCommandArgs()
 
 	// Log the full command for debugging
-	t.logger.Debug("Claude CLI command: %s %v", t.cliPath, args)
+	t.logger.Debug("Claude CLI command: %s %v", t.cliPath, redactArgs(args))
 
 	// Create command with arguments
 	t.cmd = exec.CommandContext(t.ctx, t.cliPath, args...) // #nosec G204 -- cliPath is validated via findCLI()
@@ -190,7 +190,7 @@ func (t *SubprocessCLITransport) Connect(ctx context.Context) error {
 	// Add custom environment variables (these can override the above if needed)
 	for key, value := range t.env {
 		t.cmd.Env = append(t.cmd.Env, fmt.Sprintf("%s=%s", key, value))
-		t.logger.Debug("Setting custom environment variable: %s=%s", key, value)
+		t.logger.Debug("Setting custom environment variable: %s", key) // value omitted: may be a secret
 	}
 
 	// Ask the CLI for the session_state_changed frames marked sdk_host_only.
@@ -719,7 +719,7 @@ func (t *SubprocessCLITransport) buildCommandArgs() []string {
 			t.logger.Warning("Failed to marshal MCP servers config to JSON: %v", err)
 		} else {
 			args = append(args, "--mcp-config", string(mcpJSON))
-			t.logger.Debug("Setting MCP config: %s", string(mcpJSON))
+			t.logger.Debug("Setting MCP config (%d bytes)", len(mcpJSON))
 		}
 	}
 
@@ -874,6 +874,29 @@ func (t *SubprocessCLITransport) Close(ctx context.Context) error {
 		return types.NewProcessErrorWithCode("subprocess exited with error", exitErr.ExitCode())
 	}
 	return types.NewProcessErrorWithCause("subprocess exited with error", err)
+}
+
+// redactedFlags are CLI flags whose values may carry secrets (MCP server env
+// and headers, settings, prompts) and are not written to debug logs.
+var redactedFlags = map[string]bool{
+	"--mcp-config":           true,
+	"--settings":             true,
+	"--system-prompt":        true,
+	"--append-system-prompt": true,
+	"--agents":               true,
+}
+
+// redactArgs returns args with the values of redactedFlags replaced.
+func redactArgs(args []string) []string {
+	out := make([]string, len(args))
+	copy(out, args)
+	for i := 0; i < len(out)-1; i++ {
+		if redactedFlags[out[i]] {
+			out[i+1] = fmt.Sprintf("<redacted %d bytes>", len(out[i+1]))
+			i++
+		}
+	}
+	return out
 }
 
 // isShutdownByCancel reports whether a Wait error is the expected result of

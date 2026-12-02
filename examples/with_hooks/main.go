@@ -64,7 +64,7 @@ func main() {
 }
 
 // preToolUseHook is called before Claude uses a tool
-func preToolUseHook(ctx context.Context, input interface{}, toolUseID *string, hookCtx types.HookContext) (interface{}, error) {
+func preToolUseHook(ctx context.Context, input map[string]interface{}, toolUseID *string, hookCtx types.HookContext) (types.HookOutput, error) {
 	fmt.Println("[Hook] PreToolUse triggered")
 
 	// You could implement custom logic here:
@@ -72,13 +72,12 @@ func preToolUseHook(ctx context.Context, input interface{}, toolUseID *string, h
 	// - Block certain operations
 	// - Alert users about dangerous operations
 
-	return map[string]interface{}{
-		"continue": true,
-	}, nil
+	cont := true
+	return types.SyncHookJSONOutput{Continue: &cont}, nil
 }
 
 // postToolUseHook is called after a tool execution completes
-func postToolUseHook(ctx context.Context, input interface{}, toolUseID *string, hookCtx types.HookContext) (interface{}, error) {
+func postToolUseHook(ctx context.Context, input map[string]interface{}, toolUseID *string, hookCtx types.HookContext) (types.HookOutput, error) {
 	fmt.Println("[Hook] PostToolUse triggered")
 
 	// You could implement custom logic here:
@@ -87,7 +86,6 @@ func postToolUseHook(ctx context.Context, input interface{}, toolUseID *string, 
 	// - Clean up resources
 	// - Chain additional operations
 
-	return map[string]interface{}{
-		"continue": true,
-	}, nil
+	cont := true
+	return types.SyncHookJSONOutput{Continue: &cont}, nil
 }
