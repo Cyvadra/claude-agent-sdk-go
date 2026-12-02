@@ -2,6 +2,65 @@
 
 All notable changes to the Claude Agent SDK for Go are documented in this file.
 
+## [0.14.0] - Unreleased
+
+### Breaking changes
+- `CanUseToolFunc` returns `(types.PermissionResult, error)`. Return
+  `PermissionResultAllow{...}` or `PermissionResultDeny{...}` (value or pointer); the
+  `Behavior` field is now optional.
+- `HookCallbackFunc` is `func(ctx, input map[string]interface{}, toolUseID *string,
+  types.HookContext) (types.HookOutput, error)`. Return `types.SyncHookJSONOutput`,
+  `types.AsyncHookJSONOutput`, or `nil`, instead of a `map[string]interface{}`.
+  `SyncHookJSONOutput.HookSpecificOutput` is typed as `HookSpecificOutput`.
+- `types.MCPServer.HandleMessage` takes a `context.Context` as its first argument.
+  `McpSdkServerConfig.Instance` is a `types.MCPServer`.
+- `Client.GetMcpStatus` returns `*types.McpStatusResponse` (decoded from the CLI's
+  `mcpServers` key). `Client.GetServerInfo()` takes no ctx and returns
+  `*types.ServerInfo`, built from the initialize response (it used to send a request
+  the CLI does not handle).
+- The placeholder `Signal` fields of `HookContext` and `ToolPermissionContext` are
+  gone; use the callback's `ctx`.
+- If you call a `Client` method before `Connect`, it returns a `CLIConnectionError`
+  wrapping `types.ErrNotConnected`; after `Close`, it wraps `types.ErrClientClosed`.
+  Control methods used to return a `ControlProtocolError`.
+- A `Client` cannot be reused after `Close` or after a failed `Connect`; create a new one.
+- CLI-initiated `interrupt` / `set_permission_mode` control requests are answered with
+  an "unsupported" error instead of a fake success.
+- `ClaudeAgentOptions.McpServers` is no longer serialized when options are
+  JSON-encoded (it can hold live server instances).
+
+### Fixed
+- The ctx passed to `Client.Connect` only bounds connection setup. It used to bound
+  the CLI process, so a `Connect` timeout killed the session later.
+- In-process SDK MCP servers (`types.NewSDKMCPServer`) now work. They used to be
+  serialized as `{}` and never registered, so their tools were never routed.
+  `--mcp-config` is now sent as `{"mcpServers": {...}}` with `{"type":"sdk"}` stubs,
+  and string configs (paths) are passed verbatim. `SDKMCPServer` answers the MCP
+  `initialize` handshake, and tool handlers receive the session ctx.
+- Control requests in flight when the CLI exits fail with `types.ErrTransportClosed`.
+  With a non-expiring ctx they used to hang forever.
+- Hooks receive `tool_use_id`, which used to always be nil. `ToolPermissionContext`
+  now carries `ToolUseID`, `AgentID`, `BlockedPath` and `DecisionReason`.
+- Data races between `Client` control methods and `Close`. `Client` is now safe for
+  concurrent use, and only one `ReceiveResponse` stream may be active at a time.
+- `Close` no longer blocks behind a write stuck on a full stdin pipe, and `Write`
+  honors its ctx.
+- `Close` is graceful: it closes stdin and gives the CLI up to 5s to exit, so the CLI
+  can flush its transcript, before it kills the process. A CLI that exits after
+  `EndInput` is reaped promptly.
+- `Stop` waits for control-request handlers (hook and permission callbacks) that are
+  still running.
+- Debug logs no longer include values that may be secrets: custom env values, the MCP
+  config, prompts, settings, or tool inputs.
+
+### Added
+- `types.ErrNotConnected`, `types.ErrClientClosed` and `types.ErrTransportClosed`
+  sentinels, for use with `errors.Is`.
+- `ClaudeAgentOptions.WithMCPServer(name, server)`.
+- `types.ProtocolErrorMessage`, emitted (without blocking) when the SDK cannot handle
+  a message from the CLI.
+- `types.ServerInfo` and `types.SlashCommand`.
+
 ## [0.13.0] - 2026-10-09
 
 ### Changed

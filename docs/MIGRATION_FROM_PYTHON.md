@@ -250,10 +250,11 @@ func main() {
     preHook := types.HookMatcher{
         Matcher: stringPtr(".*"),  // Regex to match tool names
         Hooks: []types.HookCallbackFunc{
-            func(ctx context.Context, input interface{},
-                toolUseID *string, hookCtx types.HookContext) (interface{}, error) {
-                fmt.Printf("About to call: %s\n", hookCtx.ToolName)
-                return map[string]interface{}{"continue": true}, nil
+            func(ctx context.Context, input map[string]interface{},
+                toolUseID *string, hookCtx types.HookContext) (types.HookOutput, error) {
+                fmt.Printf("About to call: %v\n", input["tool_name"])
+                cont := true
+                return types.SyncHookJSONOutput{Continue: &cont}, nil
             },
         },
     }
@@ -315,7 +316,7 @@ import (
 func checkPermissions(ctx context.Context,
     toolName string,
     input map[string]interface{},
-    permCtx types.ToolPermissionContext) (interface{}, error) {
+    permCtx types.ToolPermissionContext) (types.PermissionResult, error) {
 
     // Deny dangerous commands
     if toolName == "Bash" {

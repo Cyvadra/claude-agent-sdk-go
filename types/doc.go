@@ -63,9 +63,9 @@
 //	    WithModel("claude-3-5-sonnet-latest").
 //	    WithAllowedTools("Bash", "Write", "Read").
 //	    WithPermissionMode(types.PermissionModeAcceptEdits).
-//	    WithCanUseTool(func(ctx context.Context, toolName string, input map[string]interface{}, permCtx ToolPermissionContext) (interface{}, error) {
+//	    WithCanUseTool(func(ctx context.Context, toolName string, input map[string]interface{}, permCtx ToolPermissionContext) (PermissionResult, error) {
 //	        // Custom permission logic
-//	        return &PermissionResultAllow{Behavior: "allow"}, nil
+//	        return PermissionResultAllow{}, nil
 //	    })
 //
 // # Control Protocol
@@ -91,10 +91,9 @@
 //
 //	opts.WithHook(types.HookEventPreToolUse, types.HookMatcher{
 //	    Hooks: []types.HookCallbackFunc{
-//	        func(ctx context.Context, input interface{}, toolUseID *string, hookCtx types.HookContext) (interface{}, error) {
-//	            preToolInput := input.(*types.PreToolUseHookInput)
-//	            log.Printf("Tool %s about to execute", preToolInput.ToolName)
-//	            return &types.SyncHookJSONOutput{}, nil
+//	        func(ctx context.Context, input map[string]interface{}, toolUseID *string, hookCtx types.HookContext) (types.HookOutput, error) {
+//	            log.Printf("Tool %v about to execute", input["tool_name"])
+//	            return types.SyncHookJSONOutput{}, nil
 //	        },
 //	    },
 //	})
