@@ -38,6 +38,10 @@ func NewSetup(options *types.ClaudeAgentOptions) (*Setup, error) {
 		options.PermissionPromptToolName = &stdio
 	}
 
+	if _, _, err := transport.ResolveMcpServers(options.McpServers); err != nil {
+		return nil, err
+	}
+
 	cliPath := ""
 	if options.CLIPath != nil {
 		cliPath = *options.CLIPath

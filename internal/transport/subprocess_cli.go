@@ -712,16 +712,20 @@ func (t *SubprocessCLITransport) buildCommandArgs() []string {
 		t.logger.Debug("Setting settings file: %s", *t.options.Settings)
 	}
 
-	// Add MCP servers configuration (marshaled as JSON)
+	// Add MCP servers configuration. In-process SDK servers become
+	// {"type":"sdk"} stubs; Query answers their traffic.
 	if t.options != nil && t.options.McpServers != nil {
-		mcpJSON, err := json.Marshal(t.options.McpServers)
+		mcpArg, _, err := ResolveMcpServers(t.options.McpServers)
 		if err != nil {
-			t.logger.Warning("Failed to marshal MCP servers config to JSON: %v", err)
-		} else {
-			args = append(args, "--mcp-config", string(mcpJSON))
-			t.logger.Debug("Setting MCP config (%d bytes)", len(mcpJSON))
+			// NewSetup validates this first, so it only happens for
+			// transports built directly.
+			t.logger.Warning("Ignoring MCP servers config: %v", err)
+		} else if mcpArg != "" {
+			args = append(args, "--mcp-config", mcpArg)
+			t.logger.Debug("Setting MCP config (%d bytes)", len(mcpArg))
 		}
 	}
+
 
 	// Add continue conversation flag
 	if t.options != nil && t.options.ContinueConversation {

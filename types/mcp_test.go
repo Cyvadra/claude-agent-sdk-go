@@ -203,7 +203,7 @@ func TestSDKMCPServer_HandleListTools(t *testing.T) {
 		"method":  "tools/list",
 	}
 
-	response, err := server.HandleMessage(message)
+	response, err := server.HandleMessage(context.Background(), message)
 	if err != nil {
 		t.Fatalf("HandleMessage() error = %v", err)
 	}
@@ -270,7 +270,7 @@ func TestSDKMCPServer_HandleCallTool_Success(t *testing.T) {
 		},
 	}
 
-	response, err := server.HandleMessage(message)
+	response, err := server.HandleMessage(context.Background(), message)
 	if err != nil {
 		t.Fatalf("HandleMessage() error = %v", err)
 	}
@@ -335,7 +335,7 @@ func TestSDKMCPServer_HandleCallTool_StringResult(t *testing.T) {
 		},
 	}
 
-	response, _ := server.HandleMessage(message)
+	response, _ := server.HandleMessage(context.Background(), message)
 	result := response["result"].(map[string]interface{})
 	content := result["content"].([]map[string]interface{})
 
@@ -368,7 +368,7 @@ func TestSDKMCPServer_HandleCallTool_ToolNotFound(t *testing.T) {
 		},
 	}
 
-	response, _ := server.HandleMessage(message)
+	response, _ := server.HandleMessage(context.Background(), message)
 
 	if response["error"] == nil {
 		t.Fatal("expected error response")
@@ -408,7 +408,7 @@ func TestSDKMCPServer_HandleCallTool_MissingParams(t *testing.T) {
 		// Missing params field
 	}
 
-	response, _ := server.HandleMessage(message)
+	response, _ := server.HandleMessage(context.Background(), message)
 
 	if response["error"] == nil {
 		t.Fatal("expected error response")
@@ -444,7 +444,7 @@ func TestSDKMCPServer_HandleUnknownMethod(t *testing.T) {
 		"method":  "unknown/method",
 	}
 
-	response, _ := server.HandleMessage(message)
+	response, _ := server.HandleMessage(context.Background(), message)
 
 	if response["error"] == nil {
 		t.Fatal("expected error response for unknown method")
@@ -486,7 +486,7 @@ func TestSDKMCPServer_HandleCallTool_WithEmptyArgs(t *testing.T) {
 		},
 	}
 
-	response, _ := server.HandleMessage(message)
+	response, _ := server.HandleMessage(context.Background(), message)
 
 	result := response["result"].(map[string]interface{})
 	content := result["content"].([]map[string]interface{})
@@ -566,7 +566,7 @@ func TestSDKMCPServer_JSONCompatibility(t *testing.T) {
 		},
 	}
 
-	response, _ := server.HandleMessage(message)
+	response, _ := server.HandleMessage(context.Background(), message)
 
 	// Try to marshal response to JSON and back
 	jsonBytes, err := json.Marshal(response)
@@ -583,5 +583,28 @@ func TestSDKMCPServer_JSONCompatibility(t *testing.T) {
 	// Verify the response is valid JSON
 	if unmarshaled["jsonrpc"] != "2.0" {
 		t.Fatal("jsonrpc field missing after JSON roundtrip")
+	}
+}
+
+func TestSDKMCPServerInitializeHandshake(t *testing.T) {
+	server, err := NewSDKMCPServer("calc", Tool{
+		Name:    "add",
+		Handler: func(context.Context, map[string]any) (any, error) { return "3", nil },
+	})
+	if err != nil {
+		t.Fatalf("NewSDKMCPServer: %v", err)
+	}
+	resp, err := server.HandleMessage(context.Background(), map[string]interface{}{"jsonrpc": "2.0", "id": 0.0, "method": "initialize"})
+	if err != nil {
+		t.Fatalf("initialize: %v", err)
+	}
+	result, _ := resp["result"].(map[string]interface{})
+	info, _ := result["serverInfo"].(map[string]interface{})
+	if result["protocolVersion"] == nil || info["name"] != "calc" {
+		t.Fatalf("initialize result = %v", resp)
+	}
+	resp, _ = server.HandleMessage(context.Background(), map[string]interface{}{"jsonrpc": "2.0", "method": "notifications/initialized"})
+	if resp["error"] != nil {
+		t.Fatalf("notifications/initialized = %v, want no error", resp)
 	}
 }

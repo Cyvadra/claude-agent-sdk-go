@@ -188,3 +188,32 @@ func TestInitializeIsSerialized(t *testing.T) {
 		t.Fatalf("registered %d hook callbacks, want 1", n)
 	}
 }
+
+// SDK MCP servers given in options are served in-process.
+func TestSDKMCPServerFromOptionsIsRouted(t *testing.T) {
+	server, err := types.NewSDKMCPServer("calc", types.Tool{
+		Name:    "add",
+		Handler: func(context.Context, map[string]any) (any, error) { return "3", nil },
+	})
+	if err != nil {
+		t.Fatalf("NewSDKMCPServer: %v", err)
+	}
+	opts := types.NewClaudeAgentOptions().WithMCPServer("calc", server)
+	q := NewQuery(context.Background(), newMockTransport(), opts, log.NewLogger(false), true)
+
+	resp, err := q.handleMCPMessage(map[string]interface{}{
+		"subtype":     "mcp_message",
+		"server_name": "calc",
+		"message": map[string]interface{}{
+			"jsonrpc": "2.0", "id": 1.0, "method": "tools/call",
+			"params": map[string]interface{}{"name": "add", "arguments": map[string]interface{}{}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("handleMCPMessage: %v", err)
+	}
+	mcp, _ := resp["mcp_response"].(map[string]interface{})
+	if mcp == nil || mcp["error"] != nil || mcp["result"] == nil {
+		t.Fatalf("mcp_response = %v, want a tool result", resp)
+	}
+}

@@ -229,11 +229,12 @@ type McpHTTPServerConfig struct {
 	Headers map[string]string `json:"headers,omitempty"`
 }
 
-// McpSdkServerConfig represents an SDK MCP server configuration.
+// McpSdkServerConfig represents an in-process SDK MCP server. Passing an
+// MCPServer directly in McpServers is equivalent.
 type McpSdkServerConfig struct {
-	Type     string      `json:"type"` // "sdk"
-	Name     string      `json:"name"`
-	Instance interface{} `json:"instance"` // MCP Server instance - type depends on MCP SDK
+	Type     string    `json:"type"` // "sdk"
+	Name     string    `json:"name"`
+	Instance MCPServer `json:"-"` // served in-process; never sent to the CLI
 }
 
 // CanUseToolFunc is a callback function for tool permission requests.
@@ -267,8 +268,10 @@ type ClaudeAgentOptions struct {
 	// System prompt - can be string or SystemPromptPreset
 	SystemPrompt interface{} `json:"system_prompt,omitempty"`
 
-	// MCP servers - can be map[string]interface{} (config), string (path), or actual path
-	McpServers interface{} `json:"mcp_servers,omitempty"`
+	// MCP servers: a map[string]interface{} (or map[string]MCPServer) of
+	// servers by name, or a string config path / JSON document. Map values
+	// may be in-process MCPServer instances; see WithMCPServer.
+	McpServers interface{} `json:"-"`
 
 	// Permission configuration
 	PermissionMode           *PermissionMode `json:"permission_mode,omitempty"`
@@ -426,6 +429,21 @@ func (o *ClaudeAgentOptions) WithSystemPromptString(prompt string) *ClaudeAgentO
 // WithSystemPromptPreset sets the system prompt as a preset.
 func (o *ClaudeAgentOptions) WithSystemPromptPreset(preset SystemPromptPreset) *ClaudeAgentOptions {
 	o.SystemPrompt = preset
+	return o
+}
+
+// WithMCPServer adds one MCP server under name. server may be an in-process
+// MCPServer (such as one from NewSDKMCPServer) or an external server config
+// (McpStdioServerConfig, McpSSEServerConfig, McpHTTPServerConfig). If
+// McpServers currently holds something other than a map[string]interface{}
+// (for example a config path), it is replaced.
+func (o *ClaudeAgentOptions) WithMCPServer(name string, server interface{}) *ClaudeAgentOptions {
+	servers, ok := o.McpServers.(map[string]interface{})
+	if !ok {
+		servers = make(map[string]interface{})
+	}
+	servers[name] = server
+	o.McpServers = servers
 	return o
 }
 

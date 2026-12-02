@@ -109,6 +109,17 @@ func NewQuery(ctx context.Context, tr transport.Transport, opts *types.ClaudeAge
 	}
 	q.run = newRunTracker(q.canUseTool != nil || len(q.hooks) > 0, RunEndCeiling(optionsEnv))
 
+	// In-process SDK MCP servers: the CLI sends their JSON-RPC traffic back
+	// as mcp_message control requests. NewSetup already rejected an invalid
+	// McpServers value.
+	if opts != nil {
+		if _, sdkServers, err := transport.ResolveMcpServers(opts.McpServers); err == nil {
+			for name, server := range sdkServers {
+				q.AddMCPServer(name, server)
+			}
+		}
+	}
+
 	return q
 }
 
@@ -663,7 +674,7 @@ func (q *Query) handleMCPMessage(requestData map[string]interface{}) (map[string
 	}
 
 	// Route message to MCP server
-	mcpResponse, err := server.HandleMessage(message)
+	mcpResponse, err := server.HandleMessage(q.ctx, message)
 	if err != nil {
 		// Return JSONRPC error response
 		messageID := message["id"]

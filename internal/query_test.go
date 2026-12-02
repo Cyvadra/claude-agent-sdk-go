@@ -955,7 +955,7 @@ type mockMCPServer struct {
 	version string
 }
 
-func (m *mockMCPServer) HandleMessage(message map[string]interface{}) (map[string]interface{}, error) {
+func (m *mockMCPServer) HandleMessage(ctx context.Context, message map[string]interface{}) (map[string]interface{}, error) {
 	return map[string]interface{}{
 		"jsonrpc": "2.0",
 		"id":      message["id"],
