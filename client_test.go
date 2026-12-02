@@ -2,6 +2,7 @@ package claude
 
 import (
 	"context"
+	"errors"
 	"os"
 	"testing"
 	"time"
@@ -49,7 +50,7 @@ func TestNewClient_ConflictingPermissionOptions(t *testing.T) {
 	ctx := context.Background()
 
 	// Create a dummy callback
-	canUseTool := func(ctx context.Context, toolName string, input map[string]interface{}, permCtx types.ToolPermissionContext) (interface{}, error) {
+	canUseTool := func(ctx context.Context, toolName string, input map[string]interface{}, permCtx types.ToolPermissionContext) (types.PermissionResult, error) {
 		return types.PermissionResultAllow{Behavior: "allow"}, nil
 	}
 
@@ -372,8 +373,8 @@ func TestClient_GetContextUsage_NotConnected(t *testing.T) {
 		t.Fatal("expected error when GetContextUsage is called without connecting")
 	}
 
-	if !types.IsControlProtocolError(err) {
-		t.Errorf("expected ControlProtocolError, got: %T - %v", err, err)
+	if !errors.Is(err, types.ErrNotConnected) {
+		t.Errorf("expected ErrNotConnected, got: %T - %v", err, err)
 	}
 
 	if usage != nil {

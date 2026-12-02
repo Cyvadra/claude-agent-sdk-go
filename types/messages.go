@@ -738,6 +738,26 @@ func (m *MirrorErrorMessage) ShouldDisplayToUser() bool {
 
 func (m *MirrorErrorMessage) isMessage() {}
 
+// ProtocolErrorMessage is emitted (without blocking; it is dropped if the
+// consumer is not keeping up) when the SDK receives a message from the CLI it
+// cannot handle, such as a malformed control response. The session goes on.
+type ProtocolErrorMessage struct {
+	Type  string `json:"type"` // "protocol_error"
+	Error string `json:"error"`
+}
+
+// GetMessageType returns the type of the message.
+func (m *ProtocolErrorMessage) GetMessageType() string {
+	return m.Type
+}
+
+// ShouldDisplayToUser returns false; protocol errors are diagnostics.
+func (m *ProtocolErrorMessage) ShouldDisplayToUser() bool {
+	return false
+}
+
+func (m *ProtocolErrorMessage) isMessage() {}
+
 // ResultMessage represents a result message with cost and usage information.
 type ResultMessage struct {
 	Type              string                 `json:"type"`

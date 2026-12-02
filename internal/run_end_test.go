@@ -37,7 +37,7 @@ func startRunQuery(t *testing.T, ceiling string) (*Query, *mockTransport) {
 	ctx := context.Background()
 	transport := newMockTransport()
 	opts := types.NewClaudeAgentOptions()
-	opts.CanUseTool = func(context.Context, string, map[string]interface{}, types.ToolPermissionContext) (interface{}, error) {
+	opts.CanUseTool = func(context.Context, string, map[string]interface{}, types.ToolPermissionContext) (types.PermissionResult, error) {
 		return nil, nil
 	}
 	opts.Env = map[string]string{runEndCeilingEnv: ceiling}
@@ -304,7 +304,7 @@ func TestRouteMessageHidesHostOnlyFrames(t *testing.T) {
 	transport.sendMessage(&types.AssistantMessage{Type: "assistant"})
 
 	select {
-	case msg := <-q.GetMessages(context.Background()):
+	case msg := <-q.Messages():
 		if _, ok := msg.(*types.AssistantMessage); !ok {
 			t.Fatalf("first delivered message = %T, want *types.AssistantMessage", msg)
 		}

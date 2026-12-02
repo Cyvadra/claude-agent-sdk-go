@@ -89,18 +89,13 @@
 // Control tool execution with permission callbacks:
 //
 //	opts := types.NewClaudeAgentOptions().
-//	    WithCanUseTool(func(ctx context.Context, toolName string, input map[string]interface{}, permCtx types.ToolPermissionContext) (interface{}, error) {
+//	    WithCanUseTool(func(ctx context.Context, toolName string, input map[string]interface{}, permCtx types.ToolPermissionContext) (types.PermissionResult, error) {
 //	        // Allow safe tools automatically
 //	        if toolName == "Read" {
-//	            return types.PermissionResultAllow{
-//	                Behavior: "allow",
-//	            }, nil
+//	            return types.PermissionResultAllow{}, nil
 //	        }
 //	        // Deny dangerous tools
-//	        return types.PermissionResultDeny{
-//	            Behavior: "deny",
-//	            Message:  "Tool not allowed",
-//	        }, nil
+//	        return types.PermissionResultDeny{Message: "Tool not allowed"}, nil
 //	    })
 //
 // Hooks:
@@ -111,11 +106,10 @@
 //	    WithHook(types.HookEventPreToolUse, types.HookMatcher{
 //	        Matcher: stringPtr("Write"),
 //	        Hooks: []types.HookCallbackFunc{
-//	            func(ctx context.Context, input interface{}, toolUseID *string, hookCtx types.HookContext) (interface{}, error) {
+//	            func(ctx context.Context, input map[string]interface{}, toolUseID *string, hookCtx types.HookContext) (types.HookOutput, error) {
 //	                // Log or modify tool inputs before execution
-//	                return map[string]interface{}{
-//	                    "continue": true,
-//	                }, nil
+//	                cont := true
+//	                return types.SyncHookJSONOutput{Continue: &cont}, nil
 //	            },
 //	        },
 //	    })

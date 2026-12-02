@@ -2,6 +2,7 @@ package rtk
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
 	"github.com/schlunsen/claude-agent-sdk-go/types"
@@ -295,10 +296,7 @@ func TestCallback_NonBashPassesThrough(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	m, ok := resp.(map[string]interface{})
-	if !ok {
-		t.Fatalf("response wrong type: %T", resp)
-	}
+	m := hookOutputMap(t, resp)
 	if cont, _ := m["continue"].(bool); !cont {
 		t.Fatalf("non-bash tool should pass through, got %+v", m)
 	}
@@ -317,10 +315,7 @@ func TestCallback_BashRewritesAndReturnsUpdatedInput(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	m, ok := resp.(map[string]interface{})
-	if !ok {
-		t.Fatalf("wrong response type: %T", resp)
-	}
+	m := hookOutputMap(t, resp)
 	spec, ok := m["hookSpecificOutput"].(map[string]interface{})
 	if !ok {
 		t.Fatalf("missing hookSpecificOutput: %+v", m)
@@ -355,34 +350,36 @@ func TestCallback_BashUnknownCommandPassesThrough(t *testing.T) {
 			"command": "make build",
 		},
 	}, nil, types.HookContext{})
-	m := resp.(map[string]interface{})
+	m := hookOutputMap(t, resp)
 	if _, ok := m["hookSpecificOutput"]; ok {
 		t.Fatalf("expected pass-through, got %+v", m)
 	}
 }
 
-func TestCallback_AcceptsTypedStructInput(t *testing.T) {
-	cfg := newCfg()
+func TestExtractBashInput_AcceptsTypedStructInput(t *testing.T) {
 	in := &types.PreToolUseHookInput{
 		HookEventName: "PreToolUse",
 		ToolName:      "Bash",
-		ToolInput: map[string]interface{}{
-			"command": "git status",
-		},
+		ToolInput:     map[string]interface{}{"command": "git status"},
 	}
-	resp, err := cfg.callback(context.Background(), in, nil, types.HookContext{})
+	name, toolInput, ok := extractBashInput(in)
+	if !ok || name != "Bash" || toolInput["command"] != "git status" {
+		t.Fatalf("extractBashInput(typed) = %q, %v, %v", name, toolInput, ok)
+	}
+}
+
+// hookOutputMap encodes a hook output the way the SDK sends it to the CLI.
+func hookOutputMap(t *testing.T, out types.HookOutput) map[string]interface{} {
+	t.Helper()
+	data, err := json.Marshal(out)
 	if err != nil {
-		t.Fatalf("err: %v", err)
+		t.Fatalf("marshal hook output: %v", err)
 	}
-	m := resp.(map[string]interface{})
-	spec, ok := m["hookSpecificOutput"].(map[string]interface{})
-	if !ok {
-		t.Fatalf("no hookSpecificOutput for typed input: %+v", m)
+	var m map[string]interface{}
+	if err := json.Unmarshal(data, &m); err != nil {
+		t.Fatalf("unmarshal hook output: %v", err)
 	}
-	updated := spec["updatedInput"].(map[string]interface{})
-	if updated["command"] != "rtk git status" {
-		t.Fatalf("typed-input rewrite failed: %+v", updated)
-	}
+	return m
 }
 
 func TestHook_MatcherIsBash(t *testing.T) {
@@ -408,7 +405,7 @@ func TestHook_OnlyIfInstalledNoOpWhenMissing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
-	m := resp.(map[string]interface{})
+	m := hookOutputMap(t, resp)
 	if _, wrapped := m["hookSpecificOutput"]; wrapped {
 		t.Fatalf("expected pass-through when binary missing, got %+v", m)
 	}

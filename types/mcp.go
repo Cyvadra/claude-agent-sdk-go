@@ -88,9 +88,9 @@ func (s *SDKMCPServer) Version() string {
 	return s.version
 }
 
-// HandleMessage handles incoming JSON-RPC 2.0 messages.
-// It routes messages to the appropriate handler (list_tools or call_tool).
-func (s *SDKMCPServer) HandleMessage(message map[string]interface{}) (map[string]interface{}, error) {
+// HandleMessage handles incoming JSON-RPC 2.0 messages: the MCP handshake
+// (initialize, notifications/initialized), tools/list and tools/call.
+func (s *SDKMCPServer) HandleMessage(ctx context.Context, message map[string]interface{}) (map[string]interface{}, error) {
 	// Extract the method field
 	method, ok := message["method"].(string)
 	if !ok {
@@ -99,12 +99,33 @@ func (s *SDKMCPServer) HandleMessage(message map[string]interface{}) (map[string
 
 	// Route to appropriate handler
 	switch method {
+	case "initialize":
+		return s.handleInitialize(message), nil
+	case "notifications/initialized":
+		// A notification: there is no reply, but the CLI wants a result.
+		return map[string]interface{}{"jsonrpc": "2.0", "result": map[string]interface{}{}}, nil
 	case "tools/list":
 		return s.handleListTools(message)
 	case "tools/call":
-		return s.handleCallTool(message)
+		return s.handleCallTool(ctx, message)
 	default:
 		return s.errorResponse(message, -32601, "Method not found: "+method), nil
+	}
+}
+
+// mcpProtocolVersion is the MCP protocol version SDK servers report.
+const mcpProtocolVersion = "2024-11-05"
+
+// handleInitialize answers the MCP initialize handshake.
+func (s *SDKMCPServer) handleInitialize(message map[string]interface{}) map[string]interface{} {
+	return map[string]interface{}{
+		"jsonrpc": "2.0",
+		"id":      message["id"],
+		"result": map[string]interface{}{
+			"protocolVersion": mcpProtocolVersion,
+			"capabilities":    map[string]interface{}{"tools": map[string]interface{}{}},
+			"serverInfo":      map[string]interface{}{"name": s.name, "version": s.version},
+		},
 	}
 }
 
@@ -141,7 +162,7 @@ func (s *SDKMCPServer) handleListTools(message map[string]interface{}) (map[stri
 }
 
 // handleCallTool executes a tool and returns its result.
-func (s *SDKMCPServer) handleCallTool(message map[string]interface{}) (map[string]interface{}, error) {
+func (s *SDKMCPServer) handleCallTool(ctx context.Context, message map[string]interface{}) (map[string]interface{}, error) {
 	// Extract tool name and arguments
 	params, ok := message["params"].(map[string]interface{})
 	if !ok {
@@ -165,7 +186,6 @@ func (s *SDKMCPServer) handleCallTool(message map[string]interface{}) (map[strin
 	}
 
 	// Call the tool handler
-	ctx := context.Background()
 	result, err := tool.Handler(ctx, args)
 	if err != nil {
 		return s.errorResponse(message, -32603, "Tool execution failed: "+err.Error()), nil
@@ -287,7 +307,7 @@ type McpServerInfo struct {
 
 // McpStatusResponse represents the typed response from GetMcpStatus.
 type McpStatusResponse struct {
-	Servers []McpServerInfo `json:"servers"`
+	Servers []McpServerInfo `json:"mcpServers"`
 }
 
 // NewSDKMCPServer creates a new MCP server with the given name and tools.

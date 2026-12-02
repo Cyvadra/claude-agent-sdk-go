@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"sync"
 	"sync/atomic"
 
@@ -27,6 +26,7 @@ type Query struct {
 	// Request tracking
 	mu                 sync.Mutex
 	requestMap         map[string]chan responseResult
+	requestsClosed     error // set once the message loop ended; new requests fail with it
 	nextRequestID      int64
 	hookCallbacks      map[string]types.HookCallbackFunc
 	nextHookCallbackID int64
@@ -44,14 +44,22 @@ type Query struct {
 	excludeDynamicSections *bool
 
 	// Message handling
-	messagesChan     chan types.Message
-	messagesOnce     sync.Once // closes messagesChan exactly once
-	stopChan         chan struct{}
-	readLoopDone     chan struct{}
-	started          bool
+	messagesChan    chan types.Message
+	messagesOnce    sync.Once // closes messagesChan exactly once
+	stopChan        chan struct{}
+	readLoopDone    chan struct{}
+	started         bool
+	isStreamingMode bool
+
+	// initMu serializes Initialize; initialized and initializeResult are
+	// only touched under it.
+	initMu           sync.Mutex
 	initialized      bool
 	initializeResult map[string]interface{}
-	isStreamingMode  bool
+
+	// handlers tracks control-request handler goroutines (user callbacks),
+	// so Stop can wait for them.
+	handlers sync.WaitGroup
 
 	// run tracks when the CLI is done with the run, so stdin can be closed.
 	run *runTracker
@@ -101,6 +109,17 @@ func NewQuery(ctx context.Context, tr transport.Transport, opts *types.ClaudeAge
 	}
 	q.run = newRunTracker(q.canUseTool != nil || len(q.hooks) > 0, RunEndCeiling(optionsEnv))
 
+	// In-process SDK MCP servers: the CLI sends their JSON-RPC traffic back
+	// as mcp_message control requests. NewSetup already rejected an invalid
+	// McpServers value.
+	if opts != nil {
+		if _, sdkServers, err := transport.ResolveMcpServers(opts.McpServers); err == nil {
+			for name, server := range sdkServers {
+				q.AddMCPServer(name, server)
+			}
+		}
+	}
+
 	return q
 }
 
@@ -118,119 +137,49 @@ func presetExcludeDynamicSections(systemPrompt interface{}) *bool {
 	return nil
 }
 
-// StampUserMessage applies ClaudeAgentOptions.VerbatimPrompts to an outgoing
-// user message. When verbatim is true it sets "client_composed" to true
-// (overwriting any caller-supplied value) so the CLI delivers the text as
-// written, with no @path expansion and no slash-command dispatch. The message
-// is modified in place and returned.
-func StampUserMessage(msg map[string]interface{}, verbatim bool) map[string]interface{} {
-	if verbatim {
-		msg["client_composed"] = true
-	}
-	return msg
-}
-
 // Initialize sends initialization control request if in streaming mode.
 func (q *Query) Initialize(ctx context.Context) (map[string]interface{}, error) {
 	if !q.isStreamingMode {
 		return nil, nil
 	}
 
+	q.initMu.Lock()
+	defer q.initMu.Unlock()
 	if q.initialized {
 		return q.initializeResult, nil
 	}
 
 	q.logger.Debug("Initializing control protocol...")
 
-	// Build hooks configuration
-	hooksConfig := make(map[string]interface{})
-	if q.hooks != nil {
-		for event, matchers := range q.hooks {
-			if len(matchers) == 0 {
-				continue
-			}
-
-			eventHooks := make([]map[string]interface{}, 0, len(matchers))
-			for _, matcher := range matchers {
-				callbackIDs := make([]string, 0, len(matcher.Hooks))
-				for _, callback := range matcher.Hooks {
-					callbackID := q.registerHookCallback(callback)
-					callbackIDs = append(callbackIDs, callbackID)
-				}
-
-				hookConfig := map[string]interface{}{
-					"hookCallbackIds": callbackIDs,
-				}
-				if matcher.Matcher != nil {
-					hookConfig["matcher"] = *matcher.Matcher
-				}
-				if matcher.Timeout != nil {
-					hookConfig["timeout"] = *matcher.Timeout
-				}
-				eventHooks = append(eventHooks, hookConfig)
-			}
-			hooksConfig[string(event)] = eventHooks
+	request := initializeRequest{
+		Subtype:                "initialize",
+		ExcludeDynamicSections: q.excludeDynamicSections,
+	}
+	for event, matchers := range q.hooks {
+		if len(matchers) == 0 {
+			continue
 		}
+		configs := make([]hookMatcherConfig, 0, len(matchers))
+		for _, matcher := range matchers {
+			ids := make([]string, 0, len(matcher.Hooks))
+			for _, callback := range matcher.Hooks {
+				ids = append(ids, q.registerHookCallback(callback))
+			}
+			configs = append(configs, hookMatcherConfig{
+				Matcher:         matcher.Matcher,
+				HookCallbackIDs: ids,
+				Timeout:         matcher.Timeout,
+			})
+		}
+		if request.Hooks == nil {
+			request.Hooks = make(map[string][]hookMatcherConfig)
+		}
+		request.Hooks[string(event)] = configs
 	}
-
-	// Send initialize request
-	request := map[string]interface{}{
-		"subtype": "initialize",
-	}
-	if len(hooksConfig) > 0 {
-		request["hooks"] = hooksConfig
-	}
-	if q.excludeDynamicSections != nil {
-		request["excludeDynamicSections"] = *q.excludeDynamicSections
-	}
-
-	// Send agents via control protocol (matching Python/TypeScript SDK behavior)
+	// Agents go over the control protocol, as in the Python and TypeScript
+	// SDKs; AgentDefinition's JSON tags are the wire format.
 	if len(q.agents) > 0 {
-		agentsMap := make(map[string]interface{})
-		for name, agent := range q.agents {
-			agentDef := map[string]interface{}{
-				"description": agent.Description,
-				"prompt":      agent.Prompt,
-			}
-			if len(agent.Tools) > 0 {
-				agentDef["tools"] = agent.Tools
-			}
-			if len(agent.Skills) > 0 {
-				agentDef["skills"] = agent.Skills
-			}
-			if agent.Model != nil {
-				agentDef["model"] = *agent.Model
-			}
-			if agent.Memory != nil {
-				agentDef["memory"] = *agent.Memory
-			}
-			if len(agent.McpServers) > 0 {
-				agentDef["mcpServers"] = agent.McpServers
-			}
-			if agent.ExecutionMode != nil {
-				agentDef["execution_mode"] = string(*agent.ExecutionMode)
-			}
-			if agent.Timeout != nil {
-				agentDef["timeout"] = *agent.Timeout
-			}
-			if agent.MaxTurns != nil {
-				agentDef["max_turns"] = *agent.MaxTurns
-			}
-			if agent.InitialPrompt != nil {
-				agentDef["initialPrompt"] = *agent.InitialPrompt
-			}
-			if agent.Background != nil {
-				agentDef["background"] = *agent.Background
-			}
-			if agent.Effort != nil {
-				agentDef["effort"] = string(*agent.Effort)
-			}
-			if agent.PermissionMode != nil {
-				agentDef["permissionMode"] = string(*agent.PermissionMode)
-			}
-			agentsMap[name] = agentDef
-		}
-		request["agents"] = agentsMap
+		request.Agents = q.agents
 	}
 
 	result, err := q.sendControlRequest(ctx, request)
@@ -244,10 +193,28 @@ func (q *Query) Initialize(ctx context.Context) (map[string]interface{}, error) 
 		return nil, types.NewControlProtocolErrorWithCause("initialization failed", err)
 	}
 
+	if result == nil {
+		result = map[string]interface{}{}
+	}
 	q.initialized = true
 	q.initializeResult = result
 	q.logger.Debug("Control protocol initialized successfully")
 	return result, nil
+}
+
+// initializeRequest is the body of the initialize control request.
+type initializeRequest struct {
+	Subtype                string                           `json:"subtype"`
+	Hooks                  map[string][]hookMatcherConfig   `json:"hooks,omitempty"`
+	Agents                 map[string]types.AgentDefinition `json:"agents,omitempty"`
+	ExcludeDynamicSections *bool                            `json:"excludeDynamicSections,omitempty"`
+}
+
+// hookMatcherConfig registers one HookMatcher's callbacks with the CLI.
+type hookMatcherConfig struct {
+	Matcher         *string  `json:"matcher,omitempty"`
+	HookCallbackIDs []string `json:"hookCallbackIds"`
+	Timeout         *float64 `json:"timeout,omitempty"`
 }
 
 // Start begins the control message handling loop.
@@ -290,11 +257,25 @@ func (q *Query) Stop(ctx context.Context) error {
 	// messageLoop closed the channel on its way out, so this is normally a no-op.
 	q.closeMessages()
 
+	// Wait for control-request handlers (user callbacks) still running. They
+	// see q.ctx cancelled; their responses can no longer be delivered.
+	handlersDone := make(chan struct{})
+	go func() {
+		q.handlers.Wait()
+		close(handlersDone)
+	}()
+	select {
+	case <-handlersDone:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+
 	return nil
 }
 
-// GetMessages returns a channel for consuming normal (non-control) messages.
-func (q *Query) GetMessages(ctx context.Context) <-chan types.Message {
+// Messages returns the channel of normal (non-control) messages. It is closed
+// when the message loop ends.
+func (q *Query) Messages() <-chan types.Message {
 	return q.messagesChan
 }
 
@@ -317,6 +298,8 @@ func (q *Query) messageLoop() {
 	defer q.flushMirror()
 	// Nothing can wait on the run once the reader is gone.
 	defer q.run.finish()
+	// No control response can arrive any more: fail everyone still waiting.
+	defer q.failPending()
 
 	messages := q.transport.ReadMessages(q.ctx)
 	q.logger.Debug("Message routing loop started")
@@ -336,12 +319,12 @@ func (q *Query) messageLoop() {
 				return
 			}
 
-			// Route message based on type
 			if err := q.routeMessage(msg); err != nil {
+				if q.ctx.Err() != nil {
+					return
+				}
 				q.logger.Warning("Message routing error: %v", err)
-				// Log error but continue processing
-				// In a production system, we might want to report this via an error channel
-				continue
+				q.emitNonBlocking(&types.ProtocolErrorMessage{Type: "protocol_error", Error: err.Error()})
 			}
 		}
 	}
@@ -351,7 +334,6 @@ func (q *Query) messageLoop() {
 func (q *Query) routeMessage(msg types.Message) error {
 	// Check message type
 	msgType := msg.GetMessageType()
-	q.logger.Debug("Routing message: type=%s", msgType)
 
 	// Handle control responses
 	if msgType == "control_response" {
@@ -365,7 +347,13 @@ func (q *Query) routeMessage(msg types.Message) error {
 	if msgType == "control_request" {
 		q.logger.Debug("Handling control request from CLI")
 		if sysMsg, ok := msg.(*types.SystemMessage); ok {
-			go q.handleControlRequest(sysMsg)
+			// Handlers run user callbacks, so they must not block the reader.
+			// Add happens only on this goroutine, before Stop's Wait.
+			q.handlers.Add(1)
+			go func() {
+				defer q.handlers.Done()
+				q.handleControlRequest(sysMsg)
+			}()
 			return nil
 		}
 		return types.NewControlProtocolError("invalid control_request message type")
@@ -410,16 +398,43 @@ func (q *Query) flushMirror() {
 }
 
 // emitMirrorError delivers a MirrorErrorMessage to the consumer channel.
-// The send never blocks: this runs on the reader goroutine and from the
-// deferred shutdown flush, so waiting for a consumer would stall the loop
-// when the caller has already stopped reading.
 func (q *Query) emitMirrorError(errMsg *types.MirrorErrorMessage) {
+	q.emitNonBlocking(errMsg)
+}
+
+// emitNonBlocking delivers a diagnostic message to the consumer channel
+// without waiting. It runs on the reader goroutine and from the deferred
+// shutdown flush, so waiting for a consumer would stall the loop when the
+// caller has already stopped reading.
+func (q *Query) emitNonBlocking(msg types.Message) {
 	select {
-	case q.messagesChan <- errMsg:
-		return
+	case q.messagesChan <- msg:
 	default:
+		q.logger.Warning("Dropping %s message: message channel full", msg.GetMessageType())
 	}
-	q.logger.Warning("Dropping mirror error, message channel full: %s", errMsg.Error)
+}
+
+// failPending fails every in-flight control request and makes new ones fail
+// immediately. It runs when the message loop ends, after which no control
+// response can arrive. The error wraps ErrTransportClosed and, when known,
+// the transport's own error.
+func (q *Query) failPending() {
+	var err error
+	if cause := q.transport.GetError(); cause != nil {
+		err = types.NewCLIConnectionErrorWithCause("control request aborted", errors.Join(types.ErrTransportClosed, cause))
+	} else {
+		err = types.NewCLIConnectionErrorWithCause("control request aborted", types.ErrTransportClosed)
+	}
+
+	q.mu.Lock()
+	pending := q.requestMap
+	q.requestMap = make(map[string]chan responseResult)
+	q.requestsClosed = err
+	q.mu.Unlock()
+
+	for _, ch := range pending {
+		ch <- responseResult{err: err} // buffered (cap 1), and removed from the map, so no other sender
+	}
 }
 
 // handleControlResponse handles a control response message.
@@ -455,54 +470,36 @@ func (q *Query) handleControlResponse(msg *types.SystemMessage) error {
 		if errMsg == "" {
 			errMsg = "unknown control protocol error"
 		}
-		select {
-		case responseChan <- responseResult{err: types.NewControlProtocolError(errMsg)}:
-		case <-q.ctx.Done():
-		}
+		responseChan <- responseResult{err: types.NewControlProtocolError(errMsg)} // buffered, single sender
 		return nil
 	}
 
 	// Success response
 	response, _ := responseData["response"].(map[string]interface{})
-	select {
-	case responseChan <- responseResult{response: response}:
-	case <-q.ctx.Done():
-	}
-
+	responseChan <- responseResult{response: response} // buffered, single sender
 	return nil
 }
 
 // handleControlRequest handles an incoming control request from CLI.
 func (q *Query) handleControlRequest(msg *types.SystemMessage) {
-	q.logger.Debug("handleControlRequest: entered, msg.RequestID='%s', msg.Request=%+v", msg.RequestID, msg.Request)
-
-	// Get request ID from top-level field (CLI sends it here)
 	requestID := msg.RequestID
-
-	// Get request data from Request field
-	requestData := msg.Request
-
-	q.logger.Debug("handleControlRequest: requestID='%s', requestData=%+v", requestID, requestData)
-
-	// For CLI-initiated requests (like can_use_tool), there might not be a request_id
-	// Generate one if needed
 	if requestID == "" {
+		// The CLI always sends one; generate one so the reply is well-formed.
 		requestID = fmt.Sprintf("cli-request-%d", atomic.AddInt64(&q.nextRequestID, 1))
-		q.logger.Debug("handleControlRequest: generated requestID=%s for CLI-initiated request", requestID)
 	}
 
+	requestData := msg.Request
 	if requestData == nil {
-		q.logger.Error("handleControlRequest: invalid control request format: requestData is nil")
+		q.logger.Error("Control request %s has no request body", requestID)
 		q.sendErrorResponse(requestID, "invalid control request format")
 		return
 	}
 
 	subtype, _ := requestData["subtype"].(string)
-	q.logger.Debug("handleControlRequest: subtype=%s", subtype)
+	q.logger.Debug("Handling control request %s: subtype=%s", requestID, subtype)
 
 	var response map[string]interface{}
 	var err error
-
 	switch subtype {
 	case "can_use_tool":
 		response, err = q.handlePermissionRequest(requestData)
@@ -510,159 +507,98 @@ func (q *Query) handleControlRequest(msg *types.SystemMessage) {
 		response, err = q.handleHookCallback(requestData)
 	case "mcp_message":
 		response, err = q.handleMCPMessage(requestData)
-	case "interrupt":
-		// Handle interrupt - just acknowledge for now
-		response = make(map[string]interface{})
-	case "set_permission_mode":
-		// Handle permission mode change - acknowledge for now
-		response = make(map[string]interface{})
 	default:
+		// Includes CLI-to-SDK interrupt/set_permission_mode, which the SDK
+		// does not implement: say so instead of acknowledging a no-op.
 		err = types.NewControlProtocolError("unsupported control request subtype: " + subtype)
 	}
 
 	if err != nil {
+		q.logger.Warning("Control request %s (%s) failed: %v", requestID, subtype, err)
 		q.sendErrorResponse(requestID, err.Error())
 		return
 	}
-
 	q.sendSuccessResponse(requestID, response)
+}
+
+// optionalString returns a pointer to m[key] when it is a non-empty string.
+func optionalString(m map[string]interface{}, key string) *string {
+	if v, ok := m[key].(string); ok && v != "" {
+		return &v
+	}
+	return nil
 }
 
 // handlePermissionRequest handles a permission request for tool use.
 func (q *Query) handlePermissionRequest(requestData map[string]interface{}) (map[string]interface{}, error) {
-	q.logger.Debug("handlePermissionRequest: entered, requestData=%+v", requestData)
-
 	if q.canUseTool == nil {
-		q.logger.Error("handlePermissionRequest: canUseTool callback is nil!")
 		return nil, types.NewControlProtocolError("canUseTool callback is not provided")
 	}
 
-	q.logger.Debug("handlePermissionRequest: canUseTool callback is set")
-
 	toolName, _ := requestData["tool_name"].(string)
 	input, _ := requestData["input"].(map[string]interface{})
-	suggestions, _ := requestData["permission_suggestions"].([]interface{})
-
-	q.logger.Debug("handlePermissionRequest: toolName=%s, input=%+v", toolName, input)
-
 	if toolName == "" || input == nil {
-		q.logger.Error("handlePermissionRequest: missing tool_name or input")
 		return nil, types.NewControlProtocolError("missing tool_name or input in permission request")
 	}
 
-	// Build permission context
-	permissionUpdates := make([]types.PermissionUpdate, 0)
-	for _, s := range suggestions {
-		if suggestionMap, ok := s.(map[string]interface{}); ok {
-			// Parse suggestion into PermissionUpdate
-			// This is a simplified version - production code should handle all fields
-			suggestionJSON, _ := json.Marshal(suggestionMap)
-			var update types.PermissionUpdate
-			if err := json.Unmarshal(suggestionJSON, &update); err == nil {
-				permissionUpdates = append(permissionUpdates, update)
-			}
+	permCtx := types.ToolPermissionContext{
+		ToolUseID:      optionalString(requestData, "tool_use_id"),
+		AgentID:        optionalString(requestData, "agent_id"),
+		BlockedPath:    optionalString(requestData, "blocked_path"),
+		DecisionReason: optionalString(requestData, "decision_reason"),
+	}
+	if raw, ok := requestData["permission_suggestions"]; ok && raw != nil {
+		if err := remarshal(raw, &permCtx.Suggestions); err != nil {
+			q.logger.Warning("Ignoring malformed permission_suggestions for %s: %v", toolName, err)
+			permCtx.Suggestions = nil
 		}
 	}
 
-	ctx := types.ToolPermissionContext{
-		Suggestions: permissionUpdates,
-	}
-
-	// Call permission callback
-	q.logger.Debug("handlePermissionRequest: CALLING canUseTool callback for tool=%s", toolName)
-	result, err := q.canUseTool(q.ctx, toolName, input, ctx)
-	q.logger.Debug("handlePermissionRequest: canUseTool callback returned: result=%+v, err=%v", result, err)
+	result, err := q.canUseTool(q.ctx, toolName, input, permCtx)
 	if err != nil {
-		q.logger.Error("handlePermissionRequest: canUseTool callback returned error: %v", err)
 		return nil, err
 	}
-
-	// Convert result to response format
-	response := make(map[string]interface{})
-
-	switch r := result.(type) {
-	case types.PermissionResultAllow:
-		response["behavior"] = "allow"
-		if r.UpdatedInput != nil {
-			response["updatedInput"] = *r.UpdatedInput
-		} else {
-			response["updatedInput"] = input
-		}
-		if len(r.UpdatedPermissions) > 0 {
-			response["updatedPermissions"] = r.UpdatedPermissions
-		}
-
-	case *types.PermissionResultAllow:
-		response["behavior"] = "allow"
-		if r.UpdatedInput != nil {
-			response["updatedInput"] = *r.UpdatedInput
-		} else {
-			response["updatedInput"] = input
-		}
-		if len(r.UpdatedPermissions) > 0 {
-			response["updatedPermissions"] = r.UpdatedPermissions
-		}
-
-	case types.PermissionResultDeny:
-		response["behavior"] = "deny"
-		if r.Message != "" {
-			response["message"] = r.Message
-		}
-		if r.Interrupt {
-			response["interrupt"] = r.Interrupt
-		}
-
-	case *types.PermissionResultDeny:
-		response["behavior"] = "deny"
-		if r.Message != "" {
-			response["message"] = r.Message
-		}
-		if r.Interrupt {
-			response["interrupt"] = r.Interrupt
-		}
-
-	default:
-		return nil, types.NewControlProtocolError("permission callback returned invalid type")
+	if result == nil {
+		return nil, types.NewControlProtocolError("permission callback returned a nil result")
 	}
+	return result.ControlResponse(input), nil
+}
 
-	return response, nil
+// remarshal converts a decoded JSON value into out via a JSON round trip.
+func remarshal(in interface{}, out interface{}) error {
+	data, err := json.Marshal(in)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(data, out)
 }
 
 // handleHookCallback handles a hook callback request.
 func (q *Query) handleHookCallback(requestData map[string]interface{}) (map[string]interface{}, error) {
 	callbackID, _ := requestData["callback_id"].(string)
-	input := requestData["input"]
-	toolUseID, _ := requestData["tool_use_id"].(*string)
-
 	if callbackID == "" {
 		return nil, types.NewControlProtocolError("missing callback_id in hook callback request")
 	}
+	input, _ := requestData["input"].(map[string]interface{})
+	toolUseID := optionalString(requestData, "tool_use_id")
 
-	// Find callback
 	q.mu.Lock()
 	callback, exists := q.hookCallbacks[callbackID]
 	q.mu.Unlock()
-
 	if !exists {
 		return nil, types.NewControlProtocolError("no hook callback found for ID: " + callbackID)
 	}
 
-	// Build hook context
-	hookCtx := types.HookContext{}
-
-	// Call hook callback
-	hookOutput, err := callback(q.ctx, input, toolUseID, hookCtx)
+	output, err := callback(q.ctx, input, toolUseID, types.HookContext{})
 	if err != nil {
 		return nil, err
 	}
-
-	// Convert hook output to response
-	// The callback should return a map[string]interface{} representing the hook output
-	response, ok := hookOutput.(map[string]interface{})
-	if !ok {
-		return nil, types.NewControlProtocolError("hook callback must return map[string]interface{}")
+	response := map[string]interface{}{}
+	if output != nil {
+		if err := remarshal(output, &response); err != nil {
+			return nil, types.NewControlProtocolErrorWithCause("failed to encode hook output", err)
+		}
 	}
-
 	return response, nil
 }
 
@@ -696,7 +632,7 @@ func (q *Query) handleMCPMessage(requestData map[string]interface{}) (map[string
 	}
 
 	// Route message to MCP server
-	mcpResponse, err := server.HandleMessage(message)
+	mcpResponse, err := server.HandleMessage(q.ctx, message)
 	if err != nil {
 		// Return JSONRPC error response
 		messageID := message["id"]
@@ -718,7 +654,8 @@ func (q *Query) handleMCPMessage(requestData map[string]interface{}) (map[string
 }
 
 // sendControlRequest sends a control request to CLI and waits for response.
-func (q *Query) sendControlRequest(ctx context.Context, request map[string]interface{}) (map[string]interface{}, error) {
+// request is the body: a map or a struct with JSON tags.
+func (q *Query) sendControlRequest(ctx context.Context, request interface{}) (map[string]interface{}, error) {
 	if !q.isStreamingMode {
 		return nil, types.NewControlProtocolError("control requests require streaming mode")
 	}
@@ -729,6 +666,11 @@ func (q *Query) sendControlRequest(ctx context.Context, request map[string]inter
 	// Create response channel
 	responseChan := make(chan responseResult, 1)
 	q.mu.Lock()
+	if q.requestsClosed != nil {
+		err := q.requestsClosed
+		q.mu.Unlock()
+		return nil, err
+	}
 	q.requestMap[requestID] = responseChan
 	q.mu.Unlock()
 
@@ -787,7 +729,6 @@ func (q *Query) sendSuccessResponse(requestID string, response map[string]interf
 		return
 	}
 
-	q.logger.Debug("sendSuccessResponse: sending control_response: %s", string(data))
 	if err := q.transport.Write(q.ctx, string(data)); err != nil {
 		q.logger.Error("sendSuccessResponse: failed to write: %v", err)
 	}
@@ -806,10 +747,13 @@ func (q *Query) sendErrorResponse(requestID string, errorMsg string) {
 
 	data, err := json.Marshal(controlResponse)
 	if err != nil {
+		q.logger.Error("sendErrorResponse: failed to marshal response: %v", err)
 		return
 	}
 
-	_ = q.transport.Write(q.ctx, string(data))
+	if err := q.transport.Write(q.ctx, string(data)); err != nil {
+		q.logger.Error("sendErrorResponse: failed to write: %v", err)
+	}
 }
 
 // generateRequestID generates a unique request ID.
@@ -900,58 +844,50 @@ func (q *Query) ToggleMcpServer(ctx context.Context, serverName string, enabled 
 }
 
 // GetMcpStatus queries the current MCP server connection status.
-func (q *Query) GetMcpStatus(ctx context.Context) (map[string]interface{}, error) {
-	request := map[string]interface{}{
-		"subtype": "mcp_status",
-	}
-	return q.sendControlRequest(ctx, request)
+func (q *Query) GetMcpStatus(ctx context.Context) (*types.McpStatusResponse, error) {
+	return controlCall[types.McpStatusResponse](ctx, q, map[string]interface{}{"subtype": "mcp_status"}, "MCP status")
 }
 
-// GetServerInfo retrieves server initialization info.
-func (q *Query) GetServerInfo(ctx context.Context) (map[string]interface{}, error) {
-	request := map[string]interface{}{
-		"subtype": "get_server_info",
+// GetServerInfo returns what the CLI reported in its initialize response
+// (available commands, output styles, models, account, ...). It sends no
+// request; it is nil before Initialize.
+func (q *Query) GetServerInfo() (*types.ServerInfo, error) {
+	q.initMu.Lock()
+	result := q.initializeResult
+	q.initMu.Unlock()
+	if result == nil {
+		return nil, types.NewControlProtocolError("server info is not available before initialization")
 	}
-	return q.sendControlRequest(ctx, request)
+	info, err := decodeResponse[types.ServerInfo](result, "server info")
+	if err != nil {
+		return nil, err
+	}
+	info.Raw = result
+	return info, nil
 }
 
-// GetContextUsage queries the current context window usage by category.
-//
-// Returns the same data shown by the `/context` command in the CLI,
-// including token counts per category, total usage, and detailed
-// breakdowns of MCP tools, memory files, and agents.
-//
-// Example:
-//
-//	usage, err := client.GetContextUsage(ctx)
-//	if err != nil {
-//	    log.Fatal(err)
-//	}
-//	fmt.Printf("Using %.1f%% of context\n", usage.Percentage)
-//	for _, cat := range usage.Categories {
-//	    fmt.Printf("  %s: %d tokens\n", cat.Name, cat.Tokens)
-//	}
+// GetContextUsage queries the current context window usage by category,
+// the data shown by the CLI's /context command.
 func (q *Query) GetContextUsage(ctx context.Context) (*types.ContextUsageResponse, error) {
-	request := map[string]interface{}{
-		"subtype": "get_context_usage",
-	}
+	return controlCall[types.ContextUsageResponse](ctx, q, map[string]interface{}{"subtype": "get_context_usage"}, "context usage")
+}
+
+// controlCall sends a control request and decodes its response into T.
+func controlCall[T any](ctx context.Context, q *Query, request interface{}, what string) (*T, error) {
 	result, err := q.sendControlRequest(ctx, request)
 	if err != nil {
 		return nil, err
 	}
+	return decodeResponse[T](result, what)
+}
 
-	// Marshal the result back to JSON for proper unmarshaling
-	data, err := json.Marshal(result)
-	if err != nil {
-		return nil, types.NewControlProtocolErrorWithCause("failed to marshal context usage response", err)
+// decodeResponse decodes a control response body into T.
+func decodeResponse[T any](result map[string]interface{}, what string) (*T, error) {
+	var out T
+	if err := remarshal(result, &out); err != nil {
+		return nil, types.NewControlProtocolErrorWithCause("failed to decode "+what+" response", err)
 	}
-
-	var usage types.ContextUsageResponse
-	if err := json.Unmarshal(data, &usage); err != nil {
-		return nil, types.NewControlProtocolErrorWithCause("failed to unmarshal context usage response", err)
-	}
-
-	return &usage, nil
+	return &out, nil
 }
 
 // AddMCPServer adds an MCP server for handling MCP messages.
@@ -964,20 +900,4 @@ func (q *Query) AddMCPServer(name string, server types.MCPServer) {
 	q.run.mu.Lock()
 	q.run.bidirectional = true
 	q.run.mu.Unlock()
-}
-
-// matchesToolName checks if a tool name matches a matcher pattern.
-// nolint:unused
-func matchesToolName(toolName string, pattern *string) bool {
-	if pattern == nil || *pattern == "" {
-		return true // No pattern means match all
-	}
-
-	// Use regex for pattern matching
-	regex, err := regexp.Compile(*pattern)
-	if err != nil {
-		return false
-	}
-
-	return regex.MatchString(toolName)
 }

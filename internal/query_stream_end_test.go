@@ -24,7 +24,7 @@ func TestMessagesChannelClosesWhenTransportEnds(t *testing.T) {
 	transport.messagesChan <- &types.AssistantMessage{Type: "assistant"}
 	_ = transport.Close(ctx) // the CLI exited
 
-	msgs := q.GetMessages(ctx)
+	msgs := q.Messages()
 	got := 0
 	deadline := time.After(2 * time.Second)
 	for {

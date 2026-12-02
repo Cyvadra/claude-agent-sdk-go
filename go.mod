@@ -1,5 +1,5 @@
 module github.com/schlunsen/claude-agent-sdk-go
 
-go 1.24
+go 1.26
 
 retract v0.2.0 // Accidentally published version

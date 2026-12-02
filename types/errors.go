@@ -489,3 +489,20 @@ func IsValidationError(err error) bool {
 	var e *ValidationError
 	return errors.As(err, &e)
 }
+
+// Sentinel errors for client and session lifecycle. They are returned wrapped
+// in a CLIConnectionError, so both errors.Is(err, ErrNotConnected) and
+// IsCLIConnectionError(err) report true.
+var (
+	// ErrNotConnected is returned when an operation needs a connected client
+	// and Connect has not succeeded yet.
+	ErrNotConnected = errors.New("not connected - call Connect() first")
+
+	// ErrClientClosed is returned when a Client is used after Close, or after
+	// a failed Connect. A Client cannot be reused; create a new one.
+	ErrClientClosed = errors.New("client is closed")
+
+	// ErrTransportClosed is returned to pending control requests and calls
+	// made after the CLI process has exited or the transport was closed.
+	ErrTransportClosed = errors.New("CLI transport closed")
+)

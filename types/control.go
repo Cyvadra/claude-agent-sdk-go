@@ -1,6 +1,9 @@
 package types
 
-import "encoding/json"
+import (
+	"context"
+	"encoding/json"
+)
 
 // PermissionMode represents the permission mode for Claude.
 type PermissionMode string
@@ -49,24 +52,72 @@ type PermissionUpdate struct {
 	Destination *PermissionUpdateDestination `json:"destination,omitempty"`
 }
 
+// PermissionResult is the decision a CanUseToolFunc returns. It is implemented
+// only by PermissionResultAllow and PermissionResultDeny (values or pointers).
+type PermissionResult interface {
+	// ControlResponse renders the decision as the can_use_tool control
+	// response body. input is the tool input the CLI asked about.
+	ControlResponse(input map[string]interface{}) map[string]interface{}
+	isPermissionResult()
+}
+
 // PermissionResultAllow represents an allow permission result.
 type PermissionResultAllow struct {
-	Behavior           string                  `json:"behavior"` // "allow"
+	Behavior           string                  `json:"behavior"` // "allow"; optional, implied by the type
 	UpdatedInput       *map[string]interface{} `json:"updated_input,omitempty"`
 	UpdatedPermissions []PermissionUpdate      `json:"updated_permissions,omitempty"`
 }
 
+// ControlResponse implements PermissionResult. Without UpdatedInput the
+// original input is echoed back, as the CLI requires.
+func (r PermissionResultAllow) ControlResponse(input map[string]interface{}) map[string]interface{} {
+	resp := map[string]interface{}{"behavior": "allow", "updatedInput": input}
+	if r.UpdatedInput != nil {
+		resp["updatedInput"] = *r.UpdatedInput
+	}
+	if len(r.UpdatedPermissions) > 0 {
+		resp["updatedPermissions"] = r.UpdatedPermissions
+	}
+	return resp
+}
+
+func (PermissionResultAllow) isPermissionResult() {}
+
 // PermissionResultDeny represents a deny permission result.
 type PermissionResultDeny struct {
-	Behavior  string `json:"behavior"` // "deny"
+	Behavior  string `json:"behavior"` // "deny"; optional, implied by the type
 	Message   string `json:"message,omitempty"`
 	Interrupt bool   `json:"interrupt,omitempty"`
 }
 
+// ControlResponse implements PermissionResult.
+func (r PermissionResultDeny) ControlResponse(map[string]interface{}) map[string]interface{} {
+	resp := map[string]interface{}{"behavior": "deny"}
+	if r.Message != "" {
+		resp["message"] = r.Message
+	}
+	if r.Interrupt {
+		resp["interrupt"] = true
+	}
+	return resp
+}
+
+func (PermissionResultDeny) isPermissionResult() {}
+
 // ToolPermissionContext provides context for tool permission callbacks.
+// Cancellation is signalled through the callback's ctx.
 type ToolPermissionContext struct {
-	Signal      interface{}        `json:"signal,omitempty"` // Future: abort signal support
+	// Suggestions are permission updates the CLI proposes (for example
+	// "always allow this command").
 	Suggestions []PermissionUpdate `json:"suggestions,omitempty"`
+	// ToolUseID identifies the tool call being decided, when the CLI sends it.
+	ToolUseID *string `json:"tool_use_id,omitempty"`
+	// AgentID is set when the tool call comes from inside a subagent.
+	AgentID *string `json:"agent_id,omitempty"`
+	// BlockedPath is the path that triggered the prompt, for file tools.
+	BlockedPath *string `json:"blocked_path,omitempty"`
+	// DecisionReason explains why the CLI is asking, when it says.
+	DecisionReason *string `json:"decision_reason,omitempty"`
 }
 
 // HookEvent represents a hook event type.
@@ -277,6 +328,16 @@ func (h *PermissionRequestHookSpecificOutput) GetHookEventName() string {
 	return h.HookEventName
 }
 
+// HookOutput is what a HookCallbackFunc returns. It is implemented by
+// SyncHookJSONOutput and AsyncHookJSONOutput (values or pointers). A nil
+// HookOutput means "no opinion" and is sent as an empty object.
+type HookOutput interface {
+	isHookOutput()
+}
+
+func (SyncHookJSONOutput) isHookOutput()  {}
+func (AsyncHookJSONOutput) isHookOutput() {}
+
 // AsyncHookJSONOutput represents async hook output that defers hook execution.
 type AsyncHookJSONOutput struct {
 	Async        bool `json:"async"`
@@ -295,14 +356,14 @@ type SyncHookJSONOutput struct {
 	SystemMessage *string `json:"systemMessage,omitempty"`
 	Reason        *string `json:"reason,omitempty"`
 
-	// Hook-specific outputs
-	HookSpecificOutput interface{} `json:"hookSpecificOutput,omitempty"`
+	// Hook-specific outputs: one of the *HookSpecificOutput types.
+	HookSpecificOutput HookSpecificOutput `json:"hookSpecificOutput,omitempty"`
 }
 
-// HookContext provides context information for hook callbacks.
-type HookContext struct {
-	Signal interface{} `json:"signal,omitempty"` // Future: abort signal support
-}
+// HookContext provides context information for hook callbacks. It is empty
+// today and reserved for future fields; cancellation is signalled through the
+// callback's ctx.
+type HookContext struct{}
 
 // SDKControlInterruptRequest represents an interrupt request.
 type SDKControlInterruptRequest struct {
@@ -376,8 +437,10 @@ type SDKControlResponse struct {
 // This is a minimal interface for routing MCP JSONRPC messages.
 // Concrete implementations can use the MCP SDK or custom logic.
 type MCPServer interface {
-	// HandleMessage handles an incoming JSONRPC message and returns the response.
-	HandleMessage(message map[string]interface{}) (map[string]interface{}, error)
+	// HandleMessage handles an incoming JSON-RPC message and returns the
+	// response. ctx is cancelled when the session ends. For notifications
+	// (messages without an id) the response is ignored.
+	HandleMessage(ctx context.Context, message map[string]interface{}) (map[string]interface{}, error)
 
 	// Name returns the server name.
 	Name() string
@@ -454,4 +517,22 @@ type ContextUsageResponse struct {
 
 	// APIUsage is cumulative API usage for the session
 	APIUsage map[string]interface{} `json:"apiUsage,omitempty"`
+}
+
+// SlashCommand describes a command the CLI offers, as reported at
+// initialization.
+type SlashCommand struct {
+	Name         string `json:"name"`
+	Description  string `json:"description,omitempty"`
+	ArgumentHint string `json:"argumentHint,omitempty"`
+}
+
+// ServerInfo is what the CLI reports in its initialize response. Fields the
+// SDK does not model are available in Raw.
+type ServerInfo struct {
+	Commands              []SlashCommand `json:"commands,omitempty"`
+	OutputStyle           string         `json:"output_style,omitempty"`
+	AvailableOutputStyles []string       `json:"available_output_styles,omitempty"`
+	// Raw is the complete initialize response.
+	Raw map[string]interface{} `json:"-"`
 }

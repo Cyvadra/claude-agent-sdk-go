@@ -376,7 +376,7 @@ func TestClientIntegration_WithPermissions(t *testing.T) {
 	var permissionCalls []string
 	var mu sync.Mutex
 
-	canUseTool := func(ctx context.Context, toolName string, input map[string]interface{}, permCtx types.ToolPermissionContext) (interface{}, error) {
+	canUseTool := func(ctx context.Context, toolName string, input map[string]interface{}, permCtx types.ToolPermissionContext) (types.PermissionResult, error) {
 		mu.Lock()
 		permissionCalls = append(permissionCalls, toolName)
 		mu.Unlock()
@@ -428,7 +428,7 @@ func TestClientIntegration_WithHooks(t *testing.T) {
 	var hookCalls []string
 	var mu sync.Mutex
 
-	hookCallback := func(ctx context.Context, input interface{}, toolUseID *string, hookCtx types.HookContext) (interface{}, error) {
+	hookCallback := func(ctx context.Context, input map[string]interface{}, toolUseID *string, hookCtx types.HookContext) (types.HookOutput, error) {
 		mu.Lock()
 		hookCalls = append(hookCalls, fmt.Sprintf("%v", input))
 		mu.Unlock()
@@ -480,7 +480,7 @@ func TestControlProtocol_FullFlow(t *testing.T) {
 	permissionRequested := false
 	var mu sync.Mutex
 
-	canUseTool := func(ctx context.Context, toolName string, input map[string]interface{}, permCtx types.ToolPermissionContext) (interface{}, error) {
+	canUseTool := func(ctx context.Context, toolName string, input map[string]interface{}, permCtx types.ToolPermissionContext) (types.PermissionResult, error) {
 		mu.Lock()
 		permissionRequested = true
 		mu.Unlock()

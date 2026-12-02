@@ -134,10 +134,9 @@ func TestInitialize(t *testing.T) {
 	transport := newMockTransport()
 
 	// Create hook callback
-	hookCallback := func(ctx context.Context, input interface{}, toolUseID *string, hookCtx types.HookContext) (interface{}, error) {
-		return map[string]interface{}{
-			"continue": true,
-		}, nil
+	hookCallback := func(ctx context.Context, input map[string]interface{}, toolUseID *string, hookCtx types.HookContext) (types.HookOutput, error) {
+		cont := true
+		return types.SyncHookJSONOutput{Continue: &cont}, nil
 	}
 
 	// Create options with hooks
@@ -348,7 +347,7 @@ func TestHandlePermissionRequest(t *testing.T) {
 	tests := []struct {
 		name           string
 		requestData    map[string]interface{}
-		callbackResult interface{}
+		callbackResult types.PermissionResult
 		callbackError  error
 		expectedError  bool
 		expectedResult map[string]interface{}
@@ -385,6 +384,30 @@ func TestHandlePermissionRequest(t *testing.T) {
 			},
 		},
 		{
+			name: "pointer result and context fields",
+			requestData: map[string]interface{}{
+				"subtype":      "can_use_tool",
+				"tool_name":    "Read",
+				"input":        map[string]interface{}{"file_path": "/x"},
+				"tool_use_id":  "toolu_1",
+				"blocked_path": "/x",
+				"permission_suggestions": []interface{}{
+					map[string]interface{}{"type": "addRules", "rules": []interface{}{map[string]interface{}{"toolName": "Read"}}},
+				},
+			},
+			callbackResult: &types.PermissionResultDeny{Message: "no", Interrupt: true},
+			expectedResult: map[string]interface{}{"behavior": "deny", "message": "no"},
+		},
+		{
+			name: "nil result is an error",
+			requestData: map[string]interface{}{
+				"subtype":   "can_use_tool",
+				"tool_name": "Read",
+				"input":     map[string]interface{}{},
+			},
+			expectedError: true,
+		},
+		{
 			name: "allow with updated input",
 			requestData: map[string]interface{}{
 				"subtype":   "can_use_tool",
@@ -412,9 +435,17 @@ func TestHandlePermissionRequest(t *testing.T) {
 			transport := newMockTransport()
 
 			opts := types.NewClaudeAgentOptions().WithCanUseTool(
-				func(ctx context.Context, toolName string, input map[string]interface{}, permCtx types.ToolPermissionContext) (interface{}, error) {
+				func(ctx context.Context, toolName string, input map[string]interface{}, permCtx types.ToolPermissionContext) (types.PermissionResult, error) {
 					if tt.callbackError != nil {
 						return nil, tt.callbackError
+					}
+					if id, ok := tt.requestData["tool_use_id"].(string); ok {
+						if permCtx.ToolUseID == nil || *permCtx.ToolUseID != id {
+							t.Errorf("permCtx.ToolUseID = %v, want %q", permCtx.ToolUseID, id)
+						}
+						if permCtx.BlockedPath == nil || len(permCtx.Suggestions) != 1 || permCtx.Suggestions[0].Type != "addRules" {
+							t.Errorf("permCtx = %+v, want blocked path and one addRules suggestion", permCtx)
+						}
 					}
 					return tt.callbackResult, nil
 				},
@@ -460,18 +491,18 @@ func TestHandleHookCallback(t *testing.T) {
 	transport := newMockTransport()
 
 	hookCalled := false
-	hookOutput := map[string]interface{}{
-		"continue":       true,
-		"suppressOutput": false,
-	}
+	var gotToolUseID *string
+	cont, suppress := true, false
+	hookOutput := types.SyncHookJSONOutput{Continue: &cont, SuppressOutput: &suppress}
 
 	opts := types.NewClaudeAgentOptions()
 	logger := log.NewLogger(false) // Non-verbose for tests
 	query := NewQuery(ctx, transport, opts, logger, true)
 
 	// Register a hook callback
-	callback := func(ctx context.Context, input interface{}, toolUseID *string, hookCtx types.HookContext) (interface{}, error) {
+	callback := func(ctx context.Context, input map[string]interface{}, toolUseID *string, hookCtx types.HookContext) (types.HookOutput, error) {
 		hookCalled = true
+		gotToolUseID = toolUseID
 		return hookOutput, nil
 	}
 
@@ -481,6 +512,7 @@ func TestHandleHookCallback(t *testing.T) {
 	requestData := map[string]interface{}{
 		"subtype":     "hook_callback",
 		"callback_id": callbackID,
+		"tool_use_id": "toolu_123",
 		"input": map[string]interface{}{
 			"tool_name":  "Bash",
 			"tool_input": map[string]interface{}{"command": "echo test"},
@@ -498,6 +530,12 @@ func TestHandleHookCallback(t *testing.T) {
 
 	if continueVal, ok := result["continue"].(bool); !ok || !continueVal {
 		t.Error("expected continue to be true")
+	}
+	if v, ok := result["suppressOutput"].(bool); !ok || v {
+		t.Errorf("suppressOutput = %v, want explicit false", result["suppressOutput"])
+	}
+	if gotToolUseID == nil || *gotToolUseID != "toolu_123" {
+		t.Errorf("toolUseID = %v, want toolu_123", gotToolUseID)
 	}
 }
 
@@ -674,7 +712,7 @@ func TestMessageRouting(t *testing.T) {
 	transport.sendMessage(userMsg)
 
 	// Receive from messages channel
-	messages := query.GetMessages(ctx)
+	messages := query.Messages()
 
 	select {
 	case msg := <-messages:
@@ -724,7 +762,7 @@ func TestControlMessageFiltering(t *testing.T) {
 	transport.sendMessage(userMsg)
 
 	// Should only receive the user message
-	messages := query.GetMessages(ctx)
+	messages := query.Messages()
 
 	select {
 	case msg := <-messages:
@@ -877,7 +915,7 @@ func TestCallbackTimeouts(t *testing.T) {
 
 	// Create a callback that times out
 	opts := types.NewClaudeAgentOptions().WithCanUseTool(
-		func(ctx context.Context, toolName string, input map[string]interface{}, permCtx types.ToolPermissionContext) (interface{}, error) {
+		func(ctx context.Context, toolName string, input map[string]interface{}, permCtx types.ToolPermissionContext) (types.PermissionResult, error) {
 			// Simulate slow callback
 			select {
 			case <-time.After(5 * time.Second):
@@ -917,7 +955,7 @@ type mockMCPServer struct {
 	version string
 }
 
-func (m *mockMCPServer) HandleMessage(message map[string]interface{}) (map[string]interface{}, error) {
+func (m *mockMCPServer) HandleMessage(ctx context.Context, message map[string]interface{}) (map[string]interface{}, error) {
 	return map[string]interface{}{
 		"jsonrpc": "2.0",
 		"id":      message["id"],

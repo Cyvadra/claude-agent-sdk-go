@@ -42,35 +42,28 @@ make examples
 claude-agent-sdk-go/
 ├── README.md                    # User-facing documentation
 ├── CLAUDE.md                    # This file - dev guidelines
-├── GO_PORT_PLAN.md             # Detailed implementation plan
-├── go.mod                       # Module definition
-├── Makefile                     # Build targets
-├── LICENSE                      # MIT License
-├── .gitignore                   # Git ignore rules
-├── types/                       # Public type definitions (exported)
+├── CHANGELOG.md                 # Release notes (breaking changes first)
+├── go.mod / Makefile / VERSION / version.go
+├── types/                       # Public types (exported)
 │   ├── messages.go              # Message types and content blocks
-│   ├── messages_test.go         # Message type tests
-│   ├── control.go               # Control protocol types
-│   ├── control_test.go          # Control protocol tests
+│   ├── control.go               # Control protocol, permission and hook types
 │   ├── options.go               # ClaudeAgentOptions builder
-│   ├── errors.go                # Error definitions
-│   ├── errors_test.go           # Error tests
-│   └── doc.go                   # Package documentation
+│   ├── mcp.go                   # In-process SDK MCP servers
+│   ├── session.go, file_session_store.go  # SessionStore API
+│   └── errors.go                # Error types and sentinels
 ├── internal/                    # Private packages (not exported)
-│   ├── transport/               # Transport abstraction
-│   │   ├── transport.go         # Transport interface
-│   │   └── subprocess_cli.go    # CLI subprocess implementation
+│   ├── setup.go                 # Shared Client/Query setup, user message encoding
+│   ├── query.go                 # Control protocol handler and message routing
+│   ├── run_end.go               # Detects when a run is over (stdin close)
+│   ├── session_mirror.go        # Mirrors transcripts into a SessionStore
 │   ├── message_parser.go        # JSON parsing
-│   ├── query.go                 # Control protocol handler
-│   └── client.go                # Internal client orchestration
-├── client.go                    # Public Client type
-├── query.go                     # Public Query function
-├── doc.go                       # Package documentation
+│   ├── log/                     # Logger
+│   └── transport/               # CLI subprocess transport, MCP config, CLI discovery
+├── client.go                    # Public interactive Client
+├── query.go                     # Public one-shot Query function
+├── session.go                   # Session listing/forking helpers
+├── middleware/rtk/              # Optional rtk Bash-rewrite hook
 ├── examples/                    # Runnable examples
-│   ├── simple_query/main.go
-│   ├── interactive_client/main.go
-│   ├── with_permissions/main.go
-│   └── with_hooks/main.go
 └── tests/                       # Test files
     ├── *_test.go
     └── testdata/
@@ -577,4 +570,4 @@ gofmt -w ./internal/
 
 ---
 
-**Status**: 🚧 In Development | **Go Version**: 1.24+ | **Last Updated**: October 2024
+**Status**: 🚧 In Development | **Go Version**: 1.24+ | **Last Updated**: December 2026
