@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/schlunsen/claude-agent-sdk-go/types"
+	"github.com/Cyvadra/claude-agent-sdk-go/types"
 )
 
 // fakeCLIEnv selects fake-CLI mode when the test binary re-executes itself as

@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"log"
 
-	claude "github.com/schlunsen/claude-agent-sdk-go"
-	"github.com/schlunsen/claude-agent-sdk-go/types"
+	claude "github.com/Cyvadra/claude-agent-sdk-go"
+	"github.com/Cyvadra/claude-agent-sdk-go/types"
 )
 
 // WithBetas demonstrates how to use beta API features.

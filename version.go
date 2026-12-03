@@ -1,6 +1,6 @@
 package claude
 
-import "github.com/schlunsen/claude-agent-sdk-go/internal/transport"
+import "github.com/Cyvadra/claude-agent-sdk-go/internal/transport"
 
 // SDK version constants.
 const (

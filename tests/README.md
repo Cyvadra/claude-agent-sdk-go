@@ -172,10 +172,10 @@ Tests are designed to run in parallel when possible using `t.Parallel()`.
 
 ### Coverage by Package
 ```
-github.com/schlunsen/claude-agent-sdk-go            - Public API
-github.com/schlunsen/claude-agent-sdk-go/internal   - Core logic
-github.com/schlunsen/claude-agent-sdk-go/internal/transport - Transport layer
-github.com/schlunsen/claude-agent-sdk-go/internal/types - Type definitions
+github.com/Cyvadra/claude-agent-sdk-go            - Public API
+github.com/Cyvadra/claude-agent-sdk-go/internal   - Core logic
+github.com/Cyvadra/claude-agent-sdk-go/internal/transport - Transport layer
+github.com/Cyvadra/claude-agent-sdk-go/internal/types - Type definitions
 ```
 
 ## Mock CLI Behavior

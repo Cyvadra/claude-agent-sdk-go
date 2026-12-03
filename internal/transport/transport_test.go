@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/schlunsen/claude-agent-sdk-go/internal/log"
-	"github.com/schlunsen/claude-agent-sdk-go/types"
+	"github.com/Cyvadra/claude-agent-sdk-go/internal/log"
+	"github.com/Cyvadra/claude-agent-sdk-go/types"
 )
 
 // TestFindCLI tests CLI discovery in various scenarios

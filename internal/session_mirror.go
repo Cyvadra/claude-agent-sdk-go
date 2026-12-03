@@ -5,7 +5,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/schlunsen/claude-agent-sdk-go/types"
+	"github.com/Cyvadra/claude-agent-sdk-go/types"
 )
 
 const (

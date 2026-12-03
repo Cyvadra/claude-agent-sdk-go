@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/schlunsen/claude-agent-sdk-go/types"
+	"github.com/Cyvadra/claude-agent-sdk-go/types"
 )
 
 // Initialize sends initialization control request if in streaming mode.

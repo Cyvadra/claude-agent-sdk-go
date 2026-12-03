@@ -4,9 +4,9 @@ import (
 	"context"
 	"sync"
 
-	"github.com/schlunsen/claude-agent-sdk-go/internal/log"
-	"github.com/schlunsen/claude-agent-sdk-go/internal/transport"
-	"github.com/schlunsen/claude-agent-sdk-go/types"
+	"github.com/Cyvadra/claude-agent-sdk-go/internal/log"
+	"github.com/Cyvadra/claude-agent-sdk-go/internal/transport"
+	"github.com/Cyvadra/claude-agent-sdk-go/types"
 )
 
 // Query manages bidirectional control message handling.

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/schlunsen/claude-agent-sdk-go/types"
+	"github.com/Cyvadra/claude-agent-sdk-go/types"
 )
 
 // ForkSessionResult contains the result of forking a session.

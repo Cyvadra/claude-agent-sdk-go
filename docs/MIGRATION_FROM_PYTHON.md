@@ -40,8 +40,8 @@ package main
 import (
     "context"
     "fmt"
-    sdk "github.com/schlunsen/claude-agent-sdk-go"
-    "github.com/schlunsen/claude-agent-sdk-go/types"
+    sdk "github.com/Cyvadra/claude-agent-sdk-go"
+    "github.com/Cyvadra/claude-agent-sdk-go/types"
 )
 
 func main() {
@@ -119,8 +119,8 @@ package main
 import (
     "context"
     "fmt"
-    sdk "github.com/schlunsen/claude-agent-sdk-go"
-    "github.com/schlunsen/claude-agent-sdk-go/types"
+    sdk "github.com/Cyvadra/claude-agent-sdk-go"
+    "github.com/Cyvadra/claude-agent-sdk-go/types"
 )
 
 func main() {
@@ -181,8 +181,8 @@ package main
 import (
     "context"
     "fmt"
-    sdk "github.com/schlunsen/claude-agent-sdk-go"
-    "github.com/schlunsen/claude-agent-sdk-go/types"
+    sdk "github.com/Cyvadra/claude-agent-sdk-go"
+    "github.com/Cyvadra/claude-agent-sdk-go/types"
 )
 
 func main() {
@@ -241,8 +241,8 @@ package main
 import (
     "context"
     "fmt"
-    sdk "github.com/schlunsen/claude-agent-sdk-go"
-    "github.com/schlunsen/claude-agent-sdk-go/types"
+    sdk "github.com/Cyvadra/claude-agent-sdk-go"
+    "github.com/Cyvadra/claude-agent-sdk-go/types"
 )
 
 func main() {
@@ -309,8 +309,8 @@ package main
 import (
     "context"
     "strings"
-    sdk "github.com/schlunsen/claude-agent-sdk-go"
-    "github.com/schlunsen/claude-agent-sdk-go/types"
+    sdk "github.com/Cyvadra/claude-agent-sdk-go"
+    "github.com/Cyvadra/claude-agent-sdk-go/types"
 )
 
 func checkPermissions(ctx context.Context,
@@ -385,8 +385,8 @@ package main
 
 import (
     "context"
-    sdk "github.com/schlunsen/claude-agent-sdk-go"
-    "github.com/schlunsen/claude-agent-sdk-go/types"
+    sdk "github.com/Cyvadra/claude-agent-sdk-go"
+    "github.com/Cyvadra/claude-agent-sdk-go/types"
 )
 
 func main() {
@@ -461,8 +461,8 @@ package main
 import (
     "errors"
     "fmt"
-    sdk "github.com/schlunsen/claude-agent-sdk-go"
-    "github.com/schlunsen/claude-agent-sdk-go/types"
+    sdk "github.com/Cyvadra/claude-agent-sdk-go"
+    "github.com/Cyvadra/claude-agent-sdk-go/types"
 )
 
 func main() {
@@ -529,7 +529,7 @@ import (
     "context"
     "fmt"
     "time"
-    sdk "github.com/schlunsen/claude-agent-sdk-go"
+    sdk "github.com/Cyvadra/claude-agent-sdk-go"
 )
 
 func queryWithRetry(ctx context.Context, prompt string, maxRetries int) (<-chan interface{}, error) {
@@ -584,7 +584,7 @@ import (
     "context"
     "fmt"
     "sync"
-    sdk "github.com/schlunsen/claude-agent-sdk-go"
+    sdk "github.com/Cyvadra/claude-agent-sdk-go"
 )
 
 func main() {
@@ -647,7 +647,7 @@ import (
     "context"
     "fmt"
     "time"
-    sdk "github.com/schlunsen/claude-agent-sdk-go"
+    sdk "github.com/Cyvadra/claude-agent-sdk-go"
 )
 
 func main() {
@@ -735,4 +735,4 @@ for msg := range messages {
 
 ---
 
-**Have questions?** Open an [issue](https://github.com/schlunsen/claude-agent-sdk-go/issues) or start a [discussion](https://github.com/schlunsen/claude-agent-sdk-go/discussions).
+**Have questions?** Open an [issue](https://github.com/Cyvadra/claude-agent-sdk-go/issues) or start a [discussion](https://github.com/Cyvadra/claude-agent-sdk-go/discussions).
