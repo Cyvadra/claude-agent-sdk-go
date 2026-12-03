@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/schlunsen/claude-agent-sdk-go/types"
+	"github.com/Cyvadra/claude-agent-sdk-go/types"
 )
 
 // TestParseMessage_UserMessage tests parsing of user messages.

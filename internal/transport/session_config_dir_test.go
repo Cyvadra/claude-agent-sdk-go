@@ -4,8 +4,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/schlunsen/claude-agent-sdk-go/internal/log"
-	"github.com/schlunsen/claude-agent-sdk-go/types"
+	"github.com/Cyvadra/claude-agent-sdk-go/internal/log"
+	"github.com/Cyvadra/claude-agent-sdk-go/types"
 )
 
 func TestEffectiveConfigDir(t *testing.T) {

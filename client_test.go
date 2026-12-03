@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/schlunsen/claude-agent-sdk-go/types"
+	"github.com/Cyvadra/claude-agent-sdk-go/types"
 )
 
 func TestNewClient_NilOptions(t *testing.T) {

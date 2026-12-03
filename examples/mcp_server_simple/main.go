@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	sdk "github.com/schlunsen/claude-agent-sdk-go"
-	"github.com/schlunsen/claude-agent-sdk-go/types"
+	sdk "github.com/Cyvadra/claude-agent-sdk-go"
+	"github.com/Cyvadra/claude-agent-sdk-go/types"
 )
 
 func main() {

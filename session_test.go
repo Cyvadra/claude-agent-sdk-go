@@ -3,7 +3,7 @@ package claude
 import (
 	"testing"
 
-	"github.com/schlunsen/claude-agent-sdk-go/types"
+	"github.com/Cyvadra/claude-agent-sdk-go/types"
 )
 
 func TestSessionHelpers_MetadataEnrichmentAndMutations(t *testing.T) {

@@ -286,9 +286,9 @@ Both SDKs use the same control protocol and are forward-compatible with differen
 
 ## Help Us Close the Gaps
 
-- Found a missing feature? [Open an issue](https://github.com/schlunsen/claude-agent-sdk-go/issues)
+- Found a missing feature? [Open an issue](https://github.com/Cyvadra/claude-agent-sdk-go/issues)
 - Want to contribute? See [DEVELOPMENT.md](../DEVELOPMENT.md)
-- Have feedback? [Discussions](https://github.com/schlunsen/claude-agent-sdk-go/discussions)
+- Have feedback? [Discussions](https://github.com/Cyvadra/claude-agent-sdk-go/discussions)
 
 ---
 
@@ -315,5 +315,5 @@ A: Both SDKs maintain backward compatibility within major versions.
 **Next Review**: 2026-03-31
 
 For the latest SDK versions and features, see:
-- [Go SDK Releases](https://github.com/schlunsen/claude-agent-sdk-go/releases)
+- [Go SDK Releases](https://github.com/Cyvadra/claude-agent-sdk-go/releases)
 - [Python SDK Releases](https://github.com/anthropics/claude-agent-sdk-python/releases)

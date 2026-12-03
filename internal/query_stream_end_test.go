@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/schlunsen/claude-agent-sdk-go/internal/log"
-	"github.com/schlunsen/claude-agent-sdk-go/types"
+	"github.com/Cyvadra/claude-agent-sdk-go/internal/log"
+	"github.com/Cyvadra/claude-agent-sdk-go/types"
 )
 
 // When the CLI exits on its own, its transport's message channel closes. The

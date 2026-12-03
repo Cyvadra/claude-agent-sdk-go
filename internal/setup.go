@@ -3,9 +3,9 @@ package internal
 import (
 	"encoding/json"
 
-	"github.com/schlunsen/claude-agent-sdk-go/internal/log"
-	"github.com/schlunsen/claude-agent-sdk-go/internal/transport"
-	"github.com/schlunsen/claude-agent-sdk-go/types"
+	"github.com/Cyvadra/claude-agent-sdk-go/internal/log"
+	"github.com/Cyvadra/claude-agent-sdk-go/internal/transport"
+	"github.com/Cyvadra/claude-agent-sdk-go/types"
 )
 
 // DefaultSessionID is the session_id stamped on outgoing user messages when the

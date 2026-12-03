@@ -129,7 +129,7 @@ git commit -m "Your message"
 git push origin your-branch-name
 
 # Wait for GitHub Actions to run
-# Monitor at: https://github.com/schlunsen/claude-agent-sdk-go/pull/YOUR_PR
+# Monitor at: https://github.com/Cyvadra/claude-agent-sdk-go/pull/YOUR_PR
 ```
 
 **Do not run locally:**
@@ -385,7 +385,7 @@ Push your changes to trigger the CI pipeline:
 git push origin your-branch-name
 ```
 
-Then monitor results at: `https://github.com/schlunsen/claude-agent-sdk-go/pull/YOUR_PR`
+Then monitor results at: `https://github.com/Cyvadra/claude-agent-sdk-go/pull/YOUR_PR`
 
 The CI pipeline automatically:
 - ✅ Formats code with `gofmt`

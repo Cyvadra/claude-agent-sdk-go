@@ -8,8 +8,8 @@ import (
 	"os"
 	"strings"
 
-	claude "github.com/schlunsen/claude-agent-sdk-go"
-	"github.com/schlunsen/claude-agent-sdk-go/types"
+	claude "github.com/Cyvadra/claude-agent-sdk-go"
+	"github.com/Cyvadra/claude-agent-sdk-go/types"
 )
 
 // InteractiveClient demonstrates the interactive Client for multi-turn conversations.

@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/schlunsen/claude-agent-sdk-go/internal/log"
-	"github.com/schlunsen/claude-agent-sdk-go/types"
+	"github.com/Cyvadra/claude-agent-sdk-go/internal/log"
+	"github.com/Cyvadra/claude-agent-sdk-go/types"
 )
 
 // waitForWrite waits until the mock transport has seen a write containing substr.

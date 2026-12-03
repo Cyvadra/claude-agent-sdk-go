@@ -1,10 +1,10 @@
 # Claude Agent SDK for Go
 
-[![Tests](https://github.com/schlunsen/claude-agent-sdk-go/workflows/Tests/badge.svg)](https://github.com/schlunsen/claude-agent-sdk-go/actions)
+[![Tests](https://github.com/Cyvadra/claude-agent-sdk-go/workflows/Tests/badge.svg)](https://github.com/Cyvadra/claude-agent-sdk-go/actions)
 [![Go Version](https://img.shields.io/badge/Go-1.24%2B-00ADD8?logo=go)](https://golang.org/dl/)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/schlunsen/claude-agent-sdk-go)](https://github.com/schlunsen/claude-agent-sdk-go/releases/latest)
-[![Go Report Card](https://goreportcard.com/badge/github.com/schlunsen/claude-agent-sdk-go)](https://goreportcard.com/report/github.com/schlunsen/claude-agent-sdk-go)
+[![Release](https://img.shields.io/github/v/release/Cyvadra/claude-agent-sdk-go)](https://github.com/Cyvadra/claude-agent-sdk-go/releases/latest)
+[![Go Report Card](https://goreportcard.com/badge/github.com/Cyvadra/claude-agent-sdk-go)](https://goreportcard.com/report/github.com/Cyvadra/claude-agent-sdk-go)
 
 **Unofficial community port** of the [official Python SDK](https://github.com/anthropics/claude-agent-sdk-python)
 
@@ -56,7 +56,7 @@ Coming from Python? We have comprehensive guides:
 ### Installation
 
 ```bash
-go get github.com/schlunsen/claude-agent-sdk-go
+go get github.com/Cyvadra/claude-agent-sdk-go
 ```
 
 ### Basic Usage
@@ -70,7 +70,7 @@ import (
 	"context"
 	"fmt"
 
-	sdk "github.com/schlunsen/claude-agent-sdk-go"
+	sdk "github.com/Cyvadra/claude-agent-sdk-go"
 )
 
 func main() {
@@ -97,7 +97,7 @@ import (
 	"context"
 	"fmt"
 
-	sdk "github.com/schlunsen/claude-agent-sdk-go"
+	sdk "github.com/Cyvadra/claude-agent-sdk-go"
 )
 
 func main() {
@@ -139,7 +139,7 @@ import (
 	"context"
 	"fmt"
 
-	sdk "github.com/schlunsen/claude-agent-sdk-go"
+	sdk "github.com/Cyvadra/claude-agent-sdk-go"
 )
 
 func main() {
@@ -450,7 +450,7 @@ The SDK provides typed errors for better handling:
 
 ```go
 import "errors"
-import "github.com/schlunsen/claude-agent-sdk-go/types"
+import "github.com/Cyvadra/claude-agent-sdk-go/types"
 
 messages, err := Query(ctx, "...", nil)
 if err != nil {
@@ -528,8 +528,8 @@ transparently. The agent sees the compressed output; nothing else changes.
 
 ```go
 import (
-    "github.com/schlunsen/claude-agent-sdk-go/types"
-    "github.com/schlunsen/claude-agent-sdk-go/middleware/rtk"
+    "github.com/Cyvadra/claude-agent-sdk-go/types"
+    "github.com/Cyvadra/claude-agent-sdk-go/middleware/rtk"
 )
 
 opts := types.NewClaudeAgentOptions().
@@ -634,7 +634,7 @@ This project is licensed under the same license as the [official Python SDK](htt
 
 For issues with:
 
-- **This Go SDK**: Open an issue on [GitHub](https://github.com/schlunsen/claude-agent-sdk-go/issues)
+- **This Go SDK**: Open an issue on [GitHub](https://github.com/Cyvadra/claude-agent-sdk-go/issues)
 - **Claude Code CLI**: See [official docs](https://claude.com)
 - **Claude API**: Contact [Anthropic support](https://support.anthropic.com)
 

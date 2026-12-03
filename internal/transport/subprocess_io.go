@@ -5,7 +5,7 @@ import (
 	"errors"
 	"io"
 
-	"github.com/schlunsen/claude-agent-sdk-go/types"
+	"github.com/Cyvadra/claude-agent-sdk-go/types"
 )
 
 // (The option existed before but nothing read it, so WithMaxBufferSize had no

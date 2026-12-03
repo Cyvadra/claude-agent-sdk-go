@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/schlunsen/claude-agent-sdk-go/types"
+	"github.com/Cyvadra/claude-agent-sdk-go/types"
 )
 
 // A result frame ends one turn, not necessarily the run. A background agent

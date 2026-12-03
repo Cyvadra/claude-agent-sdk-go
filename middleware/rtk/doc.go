@@ -7,8 +7,8 @@
 // # Basic usage
 //
 //	import (
-//	    "github.com/schlunsen/claude-agent-sdk-go/types"
-//	    "github.com/schlunsen/claude-agent-sdk-go/middleware/rtk"
+//	    "github.com/Cyvadra/claude-agent-sdk-go/types"
+//	    "github.com/Cyvadra/claude-agent-sdk-go/middleware/rtk"
 //	)
 //
 //	opts := types.NewClaudeAgentOptions().

@@ -3,8 +3,8 @@ package claude
 import (
 	"context"
 
-	"github.com/schlunsen/claude-agent-sdk-go/internal"
-	"github.com/schlunsen/claude-agent-sdk-go/types"
+	"github.com/Cyvadra/claude-agent-sdk-go/internal"
+	"github.com/Cyvadra/claude-agent-sdk-go/types"
 )
 
 // Query executes a single Claude query in non-streaming mode and returns a channel of messages.

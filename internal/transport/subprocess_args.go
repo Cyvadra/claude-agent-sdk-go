@@ -6,7 +6,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/schlunsen/claude-agent-sdk-go/types"
+	"github.com/Cyvadra/claude-agent-sdk-go/types"
 )
 
 func (t *SubprocessCLITransport) buildEnv() []string {
